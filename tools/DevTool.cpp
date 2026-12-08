@@ -3,6 +3,7 @@
 #include "PluginEditor.h"
 #include "core/Engine.h"
 #include "core/FileTags.h"
+#include "core/UpdateChecker.h"
 
 int main (int argc, char* argv[])
 {
@@ -73,6 +74,27 @@ int main (int argc, char* argv[])
         return ok ? 0 : 1;
     }
 
-    std::cout << "Usage: illukey_devtool snapshot [dir] | engine-test [args...]\n";
+    if (mode == "update-test")
+    {
+        auto bustUrl = juce::String (illukey::kUpdateManifestUrl)
+                       + "?t=" + juce::String (juce::Time::currentTimeMillis() / 1000);
+        auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                        .withConnectionTimeoutMs (5000)
+                        .withNumRedirectsToFollow (3);
+        if (auto stream = juce::URL (bustUrl).createInputStream (opts))
+        {
+            auto text = stream->readEntireStreamAsString();
+            std::cout << "RAW:\n" << text << "\n";
+            auto json = juce::JSON::parse (text);
+            std::cout << "version=" << json.getProperty ("version", "").toString()
+                      << " notice=" << json.getProperty ("notice", "").toString()
+                      << " url=" << json.getProperty ("url", "").toString() << "\n";
+            return 0;
+        }
+        std::cout << "FAILED to fetch " << bustUrl << "\n";
+        return 1;
+    }
+
+    std::cout << "Usage: illukey_devtool snapshot [dir] | engine-test [args...] | update-test\n";
     return 2;
 }

@@ -80,11 +80,13 @@ namespace illukey
 
                 if (! threadShouldExit())
                 {
+                    auto bustUrl = juce::String (kUpdateManifestUrl)
+                                   + "?t=" + juce::String (juce::Time::currentTimeMillis() / 1000);
                     auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                    .withConnectionTimeoutMs (4000)
+                                    .withConnectionTimeoutMs (5000)
                                     .withNumRedirectsToFollow (3);
 
-                    if (auto stream = juce::URL (kUpdateManifestUrl).createInputStream (opts))
+                    if (auto stream = juce::URL (bustUrl).createInputStream (opts))
                     {
                         if (! threadShouldExit())
                         {
@@ -119,9 +121,9 @@ namespace illukey
                 if (threadShouldExit())
                     return;
 
-                juce::MessageManager::callAsync ([pending = std::move (pending), result]()
+                juce::MessageManager::callAsync ([cbs = std::move (pending), result]()
                 {
-                    for (const auto& fn : pending)
+                    for (const auto& fn : cbs)
                         if (fn)
                             fn (result);
                 });
