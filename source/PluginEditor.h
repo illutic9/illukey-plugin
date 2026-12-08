@@ -52,6 +52,7 @@ private:
     illukey::PixelUrlInput     urlInput;
     illukey::PixelFormatToggle fmtToggle;
     illukey::PixelButton       downloadBtn;
+    illukey::PixelButton       updateBtn;
     illukey::PixelButton       sfxBtn;
 
     illukey::InventoryList     inventory;
@@ -97,6 +98,7 @@ private:
     int happyHoldTicks = 0;
     int errorHoldTicks = 0;
     bool previewLock = false;
+    juce::String updateUrl;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IllukeyAudioProcessorEditor)
 };

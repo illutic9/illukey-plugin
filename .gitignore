@@ -1,0 +1,10 @@
+build/
+dist/
+external/
+scratch/
+release/
+.venv-*/
+__pycache__/
+*.pyc
+*.zip
+.DS_Store

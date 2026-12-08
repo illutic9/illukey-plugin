@@ -67,6 +67,7 @@ juce_add_binary_data(ILLUKEYAssets
 set(ILLUKEY_CORE_SOURCES
     source/core/FileTags.cpp
     source/core/Engine.cpp
+    source/core/UpdateChecker.cpp
     source/core/AppModel.cpp
     source/ui/PixelGfx.cpp
     source/ui/Mascot.cpp
