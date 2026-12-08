@@ -1,0 +1,105 @@
+name: Build ILLUKEY Plugin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài thư viện Python cho engine (PyTorch CPU)
+        shell: pwsh
+        run: |
+          python -m pip install -U pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r engine/requirements.txt
+
+      - name: Đóng gói illukey-engine + ffmpeg + ffprobe + deno + Beat This
+        shell: pwsh
+        run: .\scripts\build_engine_win.ps1
+
+      - name: Build VST3 (CMake + MSVC)
+        shell: pwsh
+        run: |
+          cmake -B build/cmake -A x64 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/cmake --config Release --target ILLUKEY_VST3 --parallel
+
+      - name: Kiểm tra VST3 bằng pluginval (strictness 5)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval_bin -Force
+          $pv = Get-ChildItem pluginval_bin -Recurse -Filter pluginval.exe | Select-Object -First 1 -ExpandProperty FullName
+          & $pv --strictness-level 5 --validate-in-process --timeout-ms 60000 "build\cmake\ILLUKEY_artefacts\Release\VST3\ILLUKEY.vst3"
+
+      - name: Tạo bộ cài 1-click Windows (ILLUKEY-Windows-Setup.exe)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc installer\windows\ILLUKEY.iss
+          ls dist\ILLUKEY-Windows-Setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ILLUKEY-Windows-Setup
+          path: dist/ILLUKEY-Windows-Setup.exe
+
+  macos:
+    runs-on: macos-14   # Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài thư viện Python cho engine
+        run: |
+          python -m pip install -U pip
+          pip install torch
+          pip install -r engine/requirements.txt
+
+      - name: Đóng gói illukey-engine + ffmpeg + ffprobe + deno + Beat This
+        run: |
+          chmod +x scripts/build_engine_mac.sh
+          PYTHON=python scripts/build_engine_mac.sh
+
+      - name: Build VST3 và AU (Apple Silicon arm64)
+        run: |
+          cmake -B build/cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build/cmake -j $(sysctl -n hw.ncpu) --target ILLUKEY_VST3 ILLUKEY_AU
+
+      - name: Ký ad-hoc cho VST3 và AU
+        run: |
+          codesign --force --deep --sign - --timestamp=none "build/cmake/ILLUKEY_artefacts/Release/VST3/ILLUKEY.vst3"
+          codesign --force --deep --sign - --timestamp=none "build/cmake/ILLUKEY_artefacts/Release/AU/ILLUKEY.component"
+
+      - name: Kiểm tra VST3 bằng pluginval (strictness 5)
+        run: |
+          curl -fL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip"
+          unzip -o pluginval.zip -d pluginval_bin
+          PV=$(find pluginval_bin -name pluginval -type f -perm +111 | head -n 1)
+          "$PV" --strictness-level 5 --validate-in-process --timeout-ms 60000 "build/cmake/ILLUKEY_artefacts/Release/VST3/ILLUKEY.vst3"
+
+      - name: Tạo bộ cài 1-click macOS (ILLUKEY-macOS-arm64-Installer.pkg)
+        run: |
+          chmod +x scripts/build_installer_mac.sh
+          scripts/build_installer_mac.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ILLUKEY-macOS-arm64-Installer
+          path: dist/ILLUKEY-macOS-arm64-Installer.pkg
