@@ -15,7 +15,7 @@ namespace illukey
         // =====================================================================
 
         // --- IDLE (6 frames: thở nhẹ + chớp mắt ở frame 4) ---
-        const std::vector<juce::Image>& idleFrames()
+        std::vector<juce::Image> buildIdleFrames()
         {
             static const char* const f0[20] = {
                 "....................",
@@ -84,7 +84,7 @@ namespace illukey
                 ".......KK..KK.......",
                 "...................."
             };
-            static const std::vector<juce::Image> v = {
+            return {
                 makeSprite (20, 20, f0),
                 makeSprite (20, 20, f0),
                 makeSprite (20, 20, f1),
@@ -92,11 +92,10 @@ namespace illukey
                 makeSprite (20, 20, fBlink),
                 makeSprite (20, 20, f0)
             };
-            return v;
         }
 
         // --- DOWNLOADING (6 frames: chạy / nhảy tung tăng kèm vệt tốc độ) ---
-        const std::vector<juce::Image>& downloadFrames()
+        std::vector<juce::Image> buildDownloadFrames()
         {
             static const char* const f0[20] = {
                 "......BBBBBBBB......",
@@ -164,7 +163,7 @@ namespace illukey
                 "....................",
                 "...................."
             };
-            static const std::vector<juce::Image> v = {
+            return {
                 makeSprite (20, 20, f0),
                 makeSprite (20, 20, f1),
                 makeSprite (20, 20, f2),
@@ -172,11 +171,10 @@ namespace illukey
                 makeSprite (20, 20, f0),
                 makeSprite (20, 20, f2)
             };
-            return v;
         }
 
         // --- ANALYZING (6 frames: xoay tròn 360° kèm đốm sáng/nốt nhạc nhỏ) ---
-        const std::vector<juce::Image>& analyzeFrames()
+        std::vector<juce::Image> buildAnalyzeFrames()
         {
             // Mặt trước
             static const char* const fFront[20] = {
@@ -270,7 +268,7 @@ namespace illukey
                 "....................",
                 "...................."
             };
-            static const std::vector<juce::Image> v = {
+            return {
                 makeSprite (20, 20, fFront),
                 makeSprite (20, 20, fRight),
                 makeSprite (20, 20, fBack),
@@ -278,11 +276,10 @@ namespace illukey
                 makeSprite (20, 20, fFront),
                 makeSprite (20, 20, fRight)
             };
-            return v;
         }
 
         // --- HAPPY (6 frames: nhảy mừng, mắt cười ^ ^, lấp lánh vàng-trắng) ---
-        const std::vector<juce::Image>& happyFrames()
+        std::vector<juce::Image> buildHappyFrames()
         {
             static const char* const fUp[20] = {
                 ".W....BBBBBBBB....W.",
@@ -328,7 +325,7 @@ namespace illukey
                 ".......KK..KK.......",
                 "...................."
             };
-            static const std::vector<juce::Image> v = {
+            return {
                 makeSprite (20, 20, fUp),
                 makeSprite (20, 20, fUp),
                 makeSprite (20, 20, fDown),
@@ -336,11 +333,10 @@ namespace illukey
                 makeSprite (20, 20, fUp),
                 makeSprite (20, 20, fDown)
             };
-            return v;
         }
 
         // --- ERROR (4 frames: buồn, mắt X đỏ, giọt mồ hôi đỏ) ---
-        const std::vector<juce::Image>& errorFrames()
+        std::vector<juce::Image> buildErrorFrames()
         {
             static const char* const f0[20] = {
                 "....................",
@@ -386,26 +382,42 @@ namespace illukey
                 "......KK....KK......",
                 "...................."
             };
-            static const std::vector<juce::Image> v = {
+            return {
                 makeSprite (20, 20, f0),
                 makeSprite (20, 20, f1),
                 makeSprite (20, 20, f0),
                 makeSprite (20, 20, f1)
             };
-            return v;
         }
+
+        // Giải phóng toàn bộ sprite mascot trước khi VST3 DLL unload trên Windows
+        struct MascotCache final : private juce::DeletedAtShutdown
+        {
+            std::vector<juce::Image> idle        = buildIdleFrames();
+            std::vector<juce::Image> downloading = buildDownloadFrames();
+            std::vector<juce::Image> analyzing   = buildAnalyzeFrames();
+            std::vector<juce::Image> happy       = buildHappyFrames();
+            std::vector<juce::Image> error       = buildErrorFrames();
+
+            ~MascotCache() override { clearSingletonInstance(); }
+
+            JUCE_DECLARE_SINGLETON_SINGLETHREADED_MINIMAL (MascotCache)
+        };
+
+        JUCE_IMPLEMENT_SINGLETON (MascotCache)
 
         const std::vector<juce::Image>& framesFor (MascotState s)
         {
+            auto* c = MascotCache::getInstance();
             switch (s)
             {
-                case MascotState::idle:        return idleFrames();
-                case MascotState::downloading: return downloadFrames();
-                case MascotState::analyzing:   return analyzeFrames();
-                case MascotState::happy:       return happyFrames();
-                case MascotState::error:       return errorFrames();
+                case MascotState::idle:        return c->idle;
+                case MascotState::downloading: return c->downloading;
+                case MascotState::analyzing:   return c->analyzing;
+                case MascotState::happy:       return c->happy;
+                case MascotState::error:       return c->error;
             }
-            return idleFrames();
+            return c->idle;
         }
 
         int ticksPerFrame (MascotState s)

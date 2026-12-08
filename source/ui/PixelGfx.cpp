@@ -4,22 +4,6 @@ namespace illukey::px
 {
     namespace
     {
-        juce::Typeface::Ptr getPressStartTypeface()
-        {
-            static auto tf = juce::Typeface::createSystemTypefaceFor (
-                IllukeyAssets::PressStart2PRegular_ttf,
-                IllukeyAssets::PressStart2PRegular_ttfSize);
-            return tf;
-        }
-
-        juce::Typeface::Ptr getVt323Typeface()
-        {
-            static auto tf = juce::Typeface::createSystemTypefaceFor (
-                IllukeyAssets::VT323Regular_ttf,
-                IllukeyAssets::VT323Regular_ttfSize);
-            return tf;
-        }
-
         juce::Colour paletteChar (char c)
         {
             switch (c)
@@ -34,16 +18,158 @@ namespace illukey::px
                 default:  return juce::Colours::transparentBlack;
             }
         }
+
+        // Lưu toàn bộ Typeface và Image trong DeletedAtShutdown để JUCE giải phóng
+        // ĐÚNG THỨ TỰ trước khi DLL VST3 unload trên Windows (tránh crash khi tắt project).
+        struct AssetCache final : private juce::DeletedAtShutdown
+        {
+            juce::Typeface::Ptr pressStart;
+            juce::Typeface::Ptr vt323;
+
+            juce::Image heart;
+            juce::Image instagram;
+            juce::Image coins[4];
+            juce::Image speakerOn;
+            juce::Image speakerOff;
+            juce::Image folder;
+
+            AssetCache()
+            {
+                pressStart = juce::Typeface::createSystemTypefaceFor (
+                    IllukeyAssets::PressStart2PRegular_ttf,
+                    IllukeyAssets::PressStart2PRegular_ttfSize);
+
+                vt323 = juce::Typeface::createSystemTypefaceFor (
+                    IllukeyAssets::VT323Regular_ttf,
+                    IllukeyAssets::VT323Regular_ttfSize);
+
+                static const char* const heartRows[9] = {
+                    ".KK...KK.",
+                    "KYYK.KYYK",
+                    "KLYYKYYYK",
+                    "KLYYYYYYK",
+                    "KYYYYYYBK",
+                    ".KYYYYBK.",
+                    "..KYYBK..",
+                    "...KBK...",
+                    "....K...."
+                };
+                heart = makeSprite (9, 9, heartRows);
+
+                // Icon Instagram gốc (gradient vàng-cam-hồng-tím + khung máy ảnh trắng)
+                {
+                    const int s = 44;
+                    juce::Image im (juce::Image::ARGB, s, s, true, juce::SoftwareImageType());
+                    juce::Graphics g (im);
+
+                    juce::ColourGradient grad (juce::Colour (0xFFFEDA75), 0.0f, (float) s,
+                                               juce::Colour (0xFF4F5BD5), (float) s, 0.0f, false);
+                    grad.addColour (0.35, juce::Colour (0xFFFA7E1E));
+                    grad.addColour (0.65, juce::Colour (0xFFD62976));
+                    g.setGradientFill (grad);
+                    g.fillRoundedRectangle (0.0f, 0.0f, (float) s, (float) s, s * 0.24f);
+
+                    g.setColour (juce::Colours::white);
+                    const float stroke = s * 0.08f;
+                    g.drawRoundedRectangle (s * 0.20f, s * 0.20f, s * 0.60f, s * 0.60f, s * 0.16f, stroke);
+                    g.drawEllipse (s * 0.35f, s * 0.35f, s * 0.30f, s * 0.30f, stroke);
+                    g.fillEllipse (s * 0.65f, s * 0.27f, s * 0.09f, s * 0.09f);
+                    instagram = std::move (im);
+                }
+
+                static const char* const f0[8] = {
+                    "..YYYY..",
+                    ".YLLYYB.",
+                    "YLWYYYBK",
+                    "YLWYYYBK",
+                    "YLYYYYBK",
+                    "YYYYYYBK",
+                    ".YBBBBK.",
+                    "..BBBB.."
+                };
+                static const char* const f1[8] = {
+                    "...YY...",
+                    "..YLYB..",
+                    ".YLWYBK.",
+                    ".YLWYBK.",
+                    ".YLYYBK.",
+                    ".YYYYBK.",
+                    "..YBBK..",
+                    "...BB..."
+                };
+                static const char* const f2[8] = {
+                    "...YY...",
+                    "...LY...",
+                    "...WY...",
+                    "...WY...",
+                    "...YY...",
+                    "...YB...",
+                    "...BB...",
+                    "...BB..."
+                };
+                coins[0] = makeSprite (8, 8, f0);
+                coins[1] = makeSprite (8, 8, f1);
+                coins[2] = makeSprite (8, 8, f2);
+                coins[3] = coins[1];
+
+                static const char* const onRows[9] = {
+                    "....YY...",
+                    "...YYY.Y.",
+                    ".YYYYY..Y",
+                    ".YLYYY.YY",
+                    ".YLYYY..Y",
+                    ".YYYYY.YY",
+                    ".YYYYY..Y",
+                    "...YYY.Y.",
+                    "....YY..."
+                };
+                static const char* const offRows[9] = {
+                    "....BB...",
+                    "...BBB...",
+                    ".BBBBB.B.",
+                    ".BBBBB..B",
+                    ".BBBBB.B.",
+                    ".BBBBB..B",
+                    ".BBBBB.B.",
+                    "...BBB...",
+                    "....BB..."
+                };
+                speakerOn  = makeSprite (9, 9, onRows);
+                speakerOff = makeSprite (9, 9, offRows);
+
+                static const char* const folderRows[9] = {
+                    ".YYYY....",
+                    "YLLLYYYY.",
+                    "YYYYYYYYY",
+                    "YLLLLLLLY",
+                    "YYYYYYYYB",
+                    "YYYYYYYYB",
+                    "YYYYYYYYB",
+                    ".BBBBBBB.",
+                    "........."
+                };
+                folder = makeSprite (9, 9, folderRows);
+            }
+
+            ~AssetCache() override
+            {
+                clearSingletonInstance();
+            }
+
+            JUCE_DECLARE_SINGLETON_SINGLETHREADED_MINIMAL (AssetCache)
+        };
+
+        JUCE_IMPLEMENT_SINGLETON (AssetCache)
     }
 
     juce::Font fontLogo (float size)
     {
-        return juce::Font (juce::FontOptions (getPressStartTypeface()).withPointHeight (size));
+        return juce::Font (juce::FontOptions (AssetCache::getInstance()->pressStart).withPointHeight (size));
     }
 
     juce::Font fontVi (float size)
     {
-        return juce::Font (juce::FontOptions (getVt323Typeface()).withPointHeight (size));
+        return juce::Font (juce::FontOptions (AssetCache::getInstance()->vt323).withPointHeight (size));
     }
 
     void drawSteppedBox (juce::Graphics& g,
@@ -61,25 +187,21 @@ namespace illukey::px
         const int w = r.getWidth();
         const int h = r.getHeight();
 
-        // Nền bên trong (cắt 4 góc 2px)
         g.setColour (fill);
         g.fillRect (x + b, y + b, w - 2 * b, h - 2 * b);
 
-        // Highlight phía trên trong hộp (nếu có)
         if (! innerHighlight.isTransparent())
         {
             g.setColour (innerHighlight);
             g.fillRect (x + b, y + b, w - 2 * b, 2);
         }
 
-        // 4 cạnh viền ngoài, cắt góc bậc thang (không vẽ ô b×b ở 4 góc)
         g.setColour (border);
-        g.fillRect (x + b, y,         w - 2 * b, b); // top
-        g.fillRect (x + b, y + h - b, w - 2 * b, b); // bottom
-        g.fillRect (x,     y + b,     b, h - 2 * b); // left
-        g.fillRect (x + w - b, y + b, b, h - 2 * b); // right
+        g.fillRect (x + b, y,         w - 2 * b, b);
+        g.fillRect (x + b, y + h - b, w - 2 * b, b);
+        g.fillRect (x,     y + b,     b, h - 2 * b);
+        g.fillRect (x + w - b, y + b, b, h - 2 * b);
 
-        // 4 điểm bậc thang góc trong
         g.fillRect (x + b,         y + b,         b, b);
         g.fillRect (x + w - 2 * b, y + b,         b, b);
         g.fillRect (x + b,         y + h - 2 * b, b, b);
@@ -127,7 +249,6 @@ namespace illukey::px
             hi     = isHover ? kYellow : kDarkYel;
         }
 
-        // Bóng dưới 3D pixel
         if (! isDown)
         {
             g.setColour (shadow);
@@ -136,7 +257,6 @@ namespace illukey::px
             g.fillRect (face.getRight() - 2, face.getBottom() - 2, 2, depth);
         }
 
-        // Lún xuống 2px khi bấm
         if (isDown && isEnabled)
             face = face.translated (0, 2);
 
@@ -155,7 +275,6 @@ namespace illukey::px
         const int period = dashLen + gapLen;
         const int p = ((phase % period) + period) % period;
 
-        // Top & bottom
         for (int x = r.getX() - p; x < r.getRight(); x += period)
         {
             int x0 = juce::jmax (r.getX(), x);
@@ -166,7 +285,6 @@ namespace illukey::px
                 g.fillRect (x0, r.getBottom() - thick, x1 - x0, thick);
             }
         }
-        // Left & right
         for (int y = r.getY() - p; y < r.getBottom(); y += period)
         {
             int y0 = juce::jmax (r.getY(), y);
@@ -190,7 +308,7 @@ namespace illukey::px
 
     juce::Image makeSprite (int w, int h, const char* const* rows)
     {
-        juce::Image img (juce::Image::ARGB, w, h, true);
+        juce::Image img (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
         for (int y = 0; y < h; ++y)
         {
             const char* row = rows[y];
@@ -204,133 +322,9 @@ namespace illukey::px
         return img;
     }
 
-    const juce::Image& iconHeart()
-    {
-        static const char* const rows[9] = {
-            ".KK...KK.",
-            "KYYK.KYYK",
-            "KLYYKYYYK",
-            "KLYYYYYYK",
-            "KYYYYYYBK",
-            ".KYYYYBK.",
-            "..KYYBK..",
-            "...KBK...",
-            "....K...."
-        };
-        static const juce::Image img = makeSprite (9, 9, rows);
-        return img;
-    }
-
-    const juce::Image& iconInstagram()
-    {
-        // Icon Instagram gốc (gradient vàng-cam-hồng-tím + khung máy ảnh trắng) cho dễ nhận diện
-        static const juce::Image img = []
-        {
-            const int s = 44; // 2x cho Retina, vẽ vào nút 22x22
-            juce::Image im (juce::Image::ARGB, s, s, true);
-            juce::Graphics g (im);
-
-            juce::ColourGradient grad (juce::Colour (0xFFFEDA75), 0.0f, (float) s,
-                                       juce::Colour (0xFF4F5BD5), (float) s, 0.0f, false);
-            grad.addColour (0.35, juce::Colour (0xFFFA7E1E));
-            grad.addColour (0.65, juce::Colour (0xFFD62976));
-            g.setGradientFill (grad);
-            g.fillRoundedRectangle (0.0f, 0.0f, (float) s, (float) s, s * 0.24f);
-
-            g.setColour (juce::Colours::white);
-            const float stroke = s * 0.08f;
-            g.drawRoundedRectangle (s * 0.20f, s * 0.20f, s * 0.60f, s * 0.60f, s * 0.16f, stroke);
-            g.drawEllipse (s * 0.35f, s * 0.35f, s * 0.30f, s * 0.30f, stroke);
-            g.fillEllipse (s * 0.65f, s * 0.27f, s * 0.09f, s * 0.09f);
-            return im;
-        }();
-        return img;
-    }
-
-    const juce::Image& iconCoin (int frame)
-    {
-        static const char* const f0[8] = {
-            "..YYYY..",
-            ".YLLYYB.",
-            "YLWYYYBK",
-            "YLWYYYBK",
-            "YLYYYYBK",
-            "YYYYYYBK",
-            ".YBBBBK.",
-            "..BBBB.."
-        };
-        static const char* const f1[8] = {
-            "...YY...",
-            "..YLYB..",
-            ".YLWYBK.",
-            ".YLWYBK.",
-            ".YLYYBK.",
-            ".YYYYBK.",
-            "..YBBK..",
-            "...BB..."
-        };
-        static const char* const f2[8] = {
-            "...YY...",
-            "...LY...",
-            "...WY...",
-            "...WY...",
-            "...YY...",
-            "...YB...",
-            "...BB...",
-            "...BB..."
-        };
-        static const juce::Image imgs[4] = {
-            makeSprite (8, 8, f0),
-            makeSprite (8, 8, f1),
-            makeSprite (8, 8, f2),
-            makeSprite (8, 8, f1)
-        };
-        return imgs[((frame % 4) + 4) % 4];
-    }
-
-    const juce::Image& iconSpeaker (bool on)
-    {
-        static const char* const onRows[9] = {
-            "....YY...",
-            "...YYY.Y.",
-            ".YYYYY..Y",
-            ".YLYYY.YY",
-            ".YLYYY..Y",
-            ".YYYYY.YY",
-            ".YYYYY..Y",
-            "...YYY.Y.",
-            "....YY..."
-        };
-        static const char* const offRows[9] = {
-            "....BB...",
-            "...BBB...",
-            ".BBBBB.B.",
-            ".BBBBB..B",
-            ".BBBBB.B.",
-            ".BBBBB..B",
-            ".BBBBB.B.",
-            "...BBB...",
-            "....BB..."
-        };
-        static const juce::Image imgOn  = makeSprite (9, 9, onRows);
-        static const juce::Image imgOff = makeSprite (9, 9, offRows);
-        return on ? imgOn : imgOff;
-    }
-
-    const juce::Image& iconFolder()
-    {
-        static const char* const rows[9] = {
-            ".YYYY....",
-            "YLLLYYYY.",
-            "YYYYYYYYY",
-            "YLLLLLLLY",
-            "YYYYYYYYB",
-            "YYYYYYYYB",
-            "YYYYYYYYB",
-            ".BBBBBBB.",
-            "........."
-        };
-        static const juce::Image img = makeSprite (9, 9, rows);
-        return img;
-    }
+    const juce::Image& iconHeart()                { return AssetCache::getInstance()->heart; }
+    const juce::Image& iconInstagram()            { return AssetCache::getInstance()->instagram; }
+    const juce::Image& iconCoin (int frame)       { return AssetCache::getInstance()->coins[((frame % 4) + 4) % 4]; }
+    const juce::Image& iconSpeaker (bool on)      { return on ? AssetCache::getInstance()->speakerOn : AssetCache::getInstance()->speakerOff; }
+    const juce::Image& iconFolder()               { return AssetCache::getInstance()->folder; }
 }

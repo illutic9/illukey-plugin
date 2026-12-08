@@ -343,8 +343,14 @@ namespace illukey
         if (onExternalDragStarted)
             onExternalDragStarted (paths.size());
 
-        // Kéo ra Playlist/Browser của DAW (canMove = false -> luôn COPY, không làm mất file trong YT2FL)
-        juce::DragAndDropContainer::performExternalDragDropOfFiles (paths, false, this);
+        // Kéo ra Playlist/Browser của DAW (canMove = false -> luôn COPY, không làm mất file trong YT2FL).
+        // Gọi qua callAsync để tách khỏi stack mouseDrag (tránh xung đột OLE DoDragDrop trên FL Studio Windows).
+        juce::Component::SafePointer<InventoryList> safeThis (this);
+        juce::MessageManager::callAsync ([safeThis, paths]()
+        {
+            if (auto* self = safeThis.getComponent())
+                juce::DragAndDropContainer::performExternalDragDropOfFiles (paths, false, self);
+        });
     }
 
     void InventoryList::mouseUp (const juce::MouseEvent& e)
