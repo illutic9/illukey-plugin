@@ -1,0 +1,484 @@
+#include "PluginEditor.h"
+#include "ui/SystemBlip.h"
+
+using namespace illukey;
+
+IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor& p)
+    : AudioProcessorEditor (&p),
+      model (p.getModel()),
+      downloadBtn (U8 ("TẢI"), true),
+      sfxBtn      ("SFX", false),
+      pickBtn     (U8 ("CHỌN FILE..."), false),
+      scanBtn     (U8 ("DÒ BPM/KEY"), false),
+      halfBtn     (U8 ("BPM ÷2"), false),
+      doubleBtn   ("BPM x2", false),
+      folderBtn   (U8 ("THƯ MỤC"), false),
+      donateBtn   ("DONATE", false),
+      instaBtn    ("", false)
+{
+    // Kích thước cố định 640x480 logic, không cho kéo giãn
+    setResizable (false, false);
+    setSize (px::kWinW, px::kWinH);
+
+    // Khởi tạo sao/ô vuông pixel nền trôi chậm (deterministic seed)
+    juce::Random rng (1337);
+    stars.reserve (24);
+    for (int i = 0; i < 24; ++i)
+    {
+        Star s;
+        s.x      = (float) rng.nextInt (px::kWinW);
+        s.y      = (float) rng.nextInt (px::kWinH);
+        s.speed  = 0.2f + rng.nextFloat() * 0.45f;
+        s.size   = (i % 4 == 0) ? 4 : 2;
+        s.bright = (i % 5 == 0);
+        stars.push_back (s);
+    }
+
+    // Cấu hình nút
+    downloadBtn.setFontSize (19.0f);
+    sfxBtn.setUseLogoFont (true);
+    sfxBtn.setFontSize (7.0f);
+    sfxBtn.setIcon (&px::iconSpeaker (model.soundOn), 1);
+
+    pickBtn.setFontSize (17.0f);
+    scanBtn.setFontSize (17.0f);
+    halfBtn.setFontSize (17.0f);
+    doubleBtn.setFontSize (17.0f);
+    folderBtn.setFontSize (17.0f);
+    folderBtn.setIcon (&px::iconFolder(), 1);
+
+    donateBtn.setUseLogoFont (true);
+    donateBtn.setFontSize (7.5f);
+    donateBtn.setIcon (&px::iconHeart(), 1);
+
+    instaBtn.setIcon (&px::iconInstagram(), 0);
+    instaBtn.setTooltip (kInstagramUrl);
+
+    // Kết nối sự kiện
+    urlInput.onReturn = [this]() { triggerDownload(); };
+    fmtToggle.onChange = [this] (const juce::String& f)
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        model.setFormat (f);
+    };
+    downloadBtn.onClick = [this]() { triggerDownload(); };
+
+    sfxBtn.onClick = [this]()
+    {
+        const bool next = ! model.soundOn;
+        model.setSoundOn (next);
+        sfxBtn.setIcon (&px::iconSpeaker (next), 1);
+        playSystemBlip (BlipKind::click, next);
+    };
+
+    inventory.onSelectionChanged = [this] (const juce::Array<juce::File>& sel, const juce::File& cur)
+    {
+        model.setSelection (sel, cur);
+    };
+    inventory.onRowClicked = [this] (const juce::File& f)
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        model.showTag (f);
+    };
+    inventory.onExternalDragStarted = [this] (int count)
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        model.setStatus (U8 ("Đang kéo ") + juce::String (count) + U8 (" file ra DAW..."), StatusKind::info);
+    };
+
+    pickBtn.onClick = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        openFilePicker();
+    };
+    scanBtn.onClick   = [this]() { triggerScanSelected(); };
+    halfBtn.onClick   = [this]() { triggerScaleBpm (0.5); };
+    doubleBtn.onClick = [this]() { triggerScaleBpm (2.0); };
+    folderBtn.onClick = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        auto dir = outputDir();
+        dir.createDirectory();
+        dir.revealToUser();
+    };
+
+    donateBtn.onClick = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        donateOverlay.show();
+    };
+    instaBtn.onClick = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        juce::URL (kInstagramUrl).launchInDefaultBrowser();
+    };
+
+    addAndMakeVisible (urlInput);
+    addAndMakeVisible (fmtToggle);
+    addAndMakeVisible (downloadBtn);
+    addAndMakeVisible (sfxBtn);
+    addAndMakeVisible (inventory);
+    addAndMakeVisible (pickBtn);
+    addAndMakeVisible (scanBtn);
+    addAndMakeVisible (halfBtn);
+    addAndMakeVisible (doubleBtn);
+    addAndMakeVisible (folderBtn);
+    addAndMakeVisible (hpBar);
+    addAndMakeVisible (mascot);
+    addAndMakeVisible (statusBox);
+    addAndMakeVisible (donateBtn);
+    addAndMakeVisible (instaBtn);
+
+    addChildComponent (confirmOverlay);
+    addChildComponent (donateOverlay);
+
+    model.addListener (this);
+    syncFromModel();
+
+    if (model.urlDraft.isNotEmpty())
+        urlInput.setText (model.urlDraft);
+
+    startTimerHz (10);
+}
+
+IllukeyAudioProcessorEditor::~IllukeyAudioProcessorEditor()
+{
+    stopTimer();
+    model.removeListener (this);
+}
+
+void IllukeyAudioProcessorEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (px::kBg);
+
+    // Nền sao / ô vuông pixel trôi chậm
+    for (const auto& s : stars)
+    {
+        g.setColour (s.bright ? px::kDarkYel : px::kSurface);
+        g.fillRect ((int) s.x, (int) s.y, s.size, s.size);
+    }
+
+    // Khung thanh tiêu đề game
+    auto titleBar = juce::Rectangle<int> (10, 10, px::kWinW - 20, 44);
+    px::drawSteppedBox (g, titleBar, px::kSurface, px::kYellow, px::kDarkYel, 2);
+
+    // Logo ILLUKEY pixel to + bóng 2px vàng đậm
+    auto logoFont = px::fontLogo (16.0f);
+    g.setFont (logoFont);
+    g.setColour (px::kDarkYel);
+    g.drawText ("ILLUKEY", 26, 20, 220, 26, juce::Justification::centredLeft, false);
+    g.setColour (px::kYellow);
+    g.drawText ("ILLUKEY", 24, 18, 220, 26, juce::Justification::centredLeft, false);
+
+    // Chip nhỏ kế bên logo
+    auto badge = juce::Rectangle<int> (192, 23, 128, 18);
+    g.setColour (px::kBg);
+    g.fillRect (badge);
+    g.setColour (px::kDarkYel);
+    g.drawRect (badge, 1);
+    g.setFont (px::fontLogo (7.0f));
+    g.setColour (px::kLightYel);
+    g.drawText ("BPM & KEY", badge, juce::Justification::centred, false);
+
+    // Khung mascot ở dưới
+    auto mascotBox = juce::Rectangle<int> (10, 378, 56, 56);
+    px::drawSteppedBox (g, mascotBox, px::kSurface,
+                        mascot.getState() == MascotState::error ? px::kRed : px::kYellow,
+                        px::kBg, 2);
+
+    // Đường kẻ mảnh trên footer
+    g.setColour (px::kDarkYel);
+    g.fillRect (10, 440, px::kWinW - 20, 2);
+
+    // Chữ "by blf.illutic" góc dưới trái
+    g.setFont (px::fontLogo (8.0f));
+    g.setColour (px::kYellow);
+    g.drawText ("by blf.illutic", 12, 446, 220, 24, juce::Justification::centredLeft, false);
+
+    g.setFont (px::fontVi (15.0f));
+    g.setColour (px::kDarkYel);
+    g.drawText ("v" ILLUKEY_VERSION_STRING "  |  ~/Music/YT2FL", 174, 446, 220, 24,
+                juce::Justification::centredLeft, false);
+}
+
+void IllukeyAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
+{
+    // Hiệu ứng đồng xu pixel bay lên khi dò xong
+    for (const auto& c : coins)
+    {
+        px::drawSprite (g, px::iconCoin (c.life / 2), c.x, c.y, 2);
+    }
+}
+
+void IllukeyAudioProcessorEditor::resized()
+{
+    // Nút SFX trên thanh tiêu đề (bên phải)
+    sfxBtn.setBounds (px::kWinW - 92, 18, 72, 28);
+
+    // Hàng nhập YouTube
+    urlInput.setBounds    (10,  62, 434, 34);
+    fmtToggle.setBounds   (452, 62,  92, 34);
+    downloadBtn.setBounds (552, 62,  78, 34);
+
+    // Danh sách file (túi đồ)
+    inventory.setBounds   (10, 104, px::kWinW - 20, 198);
+
+    // Thanh nút công cụ
+    const int yTools = 310;
+    const int hTools = 32;
+    pickBtn.setBounds   (10,  yTools, 134, hTools);
+    scanBtn.setBounds   (152, yTools, 128, hTools);
+    halfBtn.setBounds   (288, yTools, 102, hTools);
+    doubleBtn.setBounds (398, yTools, 102, hTools);
+    folderBtn.setBounds (508, yTools, 122, hTools);
+
+    // Thanh tiến trình kiểu HP bar
+    hpBar.setBounds (10, 350, px::kWinW - 20, 20);
+
+    // Mascot + hộp thoại RPG
+    mascot.setBounds    (16, 384, 44, 44);
+    statusBox.setBounds (74, 378, px::kWinW - 84, 56);
+
+    // Footer: Donate + Instagram
+    instaBtn.setBounds  (px::kWinW - 44, 445, 34, 28);
+    donateBtn.setBounds (px::kWinW - 154, 445, 102, 28);
+
+    // Overlay phủ toàn cửa sổ
+    confirmOverlay.setBounds (getLocalBounds());
+    donateOverlay.setBounds  (getLocalBounds());
+}
+
+bool IllukeyAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray&)
+{
+    return true;
+}
+
+void IllukeyAudioProcessorEditor::fileDragEnter (const juce::StringArray&, int, int)
+{
+    inventory.setDragHovering (true);
+}
+
+void IllukeyAudioProcessorEditor::fileDragExit (const juce::StringArray&)
+{
+    inventory.setDragHovering (false);
+}
+
+void IllukeyAudioProcessorEditor::filesDropped (const juce::StringArray& paths, int, int)
+{
+    inventory.setDragHovering (false);
+    playSystemBlip (BlipKind::click, model.soundOn);
+    auto audio = collectAudioFiles (paths);
+    model.addDropped (audio);
+}
+
+void IllukeyAudioProcessorEditor::setPreviewState (MascotState ms, bool showDonate)
+{
+    previewLock = true;
+    mascot.setState (ms);
+    if (showDonate)
+        donateOverlay.show();
+    else
+        donateOverlay.dismiss();
+    repaint();
+}
+
+void IllukeyAudioProcessorEditor::modelChanged()
+{
+    syncFromModel();
+}
+
+void IllukeyAudioProcessorEditor::modelEvent (ModelEvent e)
+{
+    switch (e)
+    {
+        case ModelEvent::analyzedOne:
+            happyHoldTicks = 28;
+            errorHoldTicks = 0;
+            spawnCoinEffect();
+            playSystemBlip (BlipKind::success, model.soundOn);
+            break;
+
+        case ModelEvent::downloadDone:
+            urlInput.clear();
+            happyHoldTicks = 32;
+            errorHoldTicks = 0;
+            spawnCoinEffect();
+            playSystemBlip (BlipKind::success, model.soundOn);
+            break;
+
+        case ModelEvent::failed:
+            errorHoldTicks = 35;
+            happyHoldTicks = 0;
+            playSystemBlip (BlipKind::error, model.soundOn);
+            break;
+
+        case ModelEvent::filesChanged:
+            inventory.setFiles (model.getFiles());
+            break;
+    }
+    updateMascotState();
+}
+
+void IllukeyAudioProcessorEditor::timerCallback()
+{
+    // Trôi sao nền chậm
+    for (auto& s : stars)
+    {
+        s.y += s.speed;
+        if (s.y >= (float) px::kWinH)
+            s.y -= (float) px::kWinH;
+    }
+
+    // Animation hiệu ứng đồng xu bay lên
+    for (int i = (int) coins.size() - 1; i >= 0; --i)
+    {
+        coins[(size_t) i].y -= 3;
+        coins[(size_t) i].life += 1;
+        if (coins[(size_t) i].life > 14)
+            coins.erase (coins.begin() + i);
+    }
+
+    if (happyHoldTicks > 0)
+    {
+        --happyHoldTicks;
+        if (happyHoldTicks == 0)
+            updateMascotState();
+    }
+    if (errorHoldTicks > 0)
+    {
+        --errorHoldTicks;
+        if (errorHoldTicks == 0)
+            updateMascotState();
+    }
+
+    mascot.tick();
+    statusBox.tick();
+    hpBar.tick();
+    inventory.tick();
+    repaint();
+}
+
+void IllukeyAudioProcessorEditor::syncFromModel()
+{
+    inventory.setFiles (model.getFiles());
+    fmtToggle.setFormat (model.format);
+    sfxBtn.setIcon (&px::iconSpeaker (model.soundOn), 1);
+
+    const bool busy = model.isBusy();
+    downloadBtn.setEnabled (! busy);
+    scanBtn.setEnabled (! busy && ! model.selection.isEmpty());
+    const bool canScale = ! busy && model.current.existsAsFile() && readTag (model.current).has_value();
+    halfBtn.setEnabled (canScale);
+    doubleBtn.setEnabled (canScale);
+
+    hpBar.setProgress (model.getProgress(), busy, model.getStatusKind() == StatusKind::error);
+    statusBox.setMessage (model.getStatus(), model.getStatusKind(), model.getStatusSerial());
+    updateMascotState();
+}
+
+void IllukeyAudioProcessorEditor::updateMascotState()
+{
+    if (previewLock)
+        return;
+
+    switch (model.getActivity())
+    {
+        case Activity::downloading:
+        case Activity::copying:
+            mascot.setState (MascotState::downloading);
+            return;
+        case Activity::analyzing:
+            mascot.setState (MascotState::analyzing);
+            return;
+        case Activity::idle:
+            break;
+    }
+
+    if (errorHoldTicks > 0 || model.getStatusKind() == StatusKind::error)
+        mascot.setState (MascotState::error);
+    else if (happyHoldTicks > 0)
+        mascot.setState (MascotState::happy);
+    else
+        mascot.setState (MascotState::idle);
+}
+
+void IllukeyAudioProcessorEditor::openFilePicker()
+{
+    auto startDir = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+    fileChooser = std::make_unique<juce::FileChooser> (
+        U8 ("Chọn file nhạc"), startDir, audioWildcard());
+
+    auto flags = juce::FileBrowserComponent::openMode
+               | juce::FileBrowserComponent::canSelectFiles
+               | juce::FileBrowserComponent::canSelectMultipleItems;
+
+    fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc)
+    {
+        auto results = fc.getResults();
+        if (! results.isEmpty())
+        {
+            juce::Array<juce::File> audio;
+            for (const auto& f : results)
+                if (isAudioFile (f))
+                    audio.add (f);
+            model.addDropped (audio);
+        }
+        fileChooser.reset();
+    });
+}
+
+void IllukeyAudioProcessorEditor::triggerDownload()
+{
+    playSystemBlip (BlipKind::click, model.soundOn);
+    model.startDownload (urlInput.getText());
+}
+
+void IllukeyAudioProcessorEditor::triggerScanSelected()
+{
+    playSystemBlip (BlipKind::click, model.soundOn);
+    auto err = model.checkScanSelected();
+    if (err.isNotEmpty())
+    {
+        model.setStatus (err, StatusKind::info);
+        return;
+    }
+
+    juce::StringArray paths;
+    for (const auto& f : model.selection)
+        paths.add (f.getFullPathName());
+
+    confirmOverlay.ask (
+        U8 ("ĐỔI TÊN FILE?"),
+        U8 ("File sẽ được đổi tên theo BPM/Key mới. Project FL nào đang dùng file này sẽ báo thiếu file. Tiếp tục?"),
+        [this, paths]()
+        {
+            playSystemBlip (BlipKind::click, model.soundOn);
+            model.analyzePaths (paths);
+        });
+}
+
+void IllukeyAudioProcessorEditor::triggerScaleBpm (double factor)
+{
+    playSystemBlip (BlipKind::click, model.soundOn);
+    auto err = model.checkScale();
+    if (err.isNotEmpty())
+    {
+        model.setStatus (err, StatusKind::info);
+        return;
+    }
+
+    confirmOverlay.ask (
+        U8 ("ĐỔI TÊN FILE?"),
+        U8 ("File sẽ được đổi tên với BPM mới. Project FL nào đang dùng file này sẽ báo thiếu file. Tiếp tục?"),
+        [this, factor]()
+        {
+            playSystemBlip (BlipKind::click, model.soundOn);
+            model.scaleBpm (factor);
+        });
+}
+
+void IllukeyAudioProcessorEditor::spawnCoinEffect()
+{
+    coins.push_back ({ 30, 376, 0 });
+    coins.push_back ({ 48, 382, 2 });
+}

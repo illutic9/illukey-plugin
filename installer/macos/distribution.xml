@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>ILLUKEY by blf.illutic</title>
+    <organization>com.blfillutic.illukey</organization>
+    <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64"/>
+    <welcome file="welcome.html"/>
+    <conclusion file="conclusion.html"/>
+
+    <choices-outline>
+        <line choice="choice_vst3"/>
+        <line choice="choice_au"/>
+        <line choice="choice_engine"/>
+    </choices-outline>
+
+    <choice id="choice_vst3" title="ILLUKEY VST3 Plugin"
+            description="Cài vào /Library/Audio/Plug-Ins/VST3 (FL Studio, Ableton, Reaper...)"
+            enabled="true" selected="true">
+        <pkg-ref id="com.blfillutic.illukey.vst3"/>
+    </choice>
+
+    <choice id="choice_au" title="ILLUKEY AU Plugin (Component)"
+            description="Cài vào /Library/Audio/Plug-Ins/Components (Logic Pro, GarageBand, FL Studio...)"
+            enabled="true" selected="true">
+        <pkg-ref id="com.blfillutic.illukey.au"/>
+    </choice>
+
+    <choice id="choice_engine" title="ILLUKEY Engine (Bắt buộc)"
+            description="Bao gồm Beat This AI, yt-dlp, ffmpeg, ffprobe, deno — cài vào /Library/Application Support/ILLUKEY/engine"
+            enabled="false" selected="true">
+        <pkg-ref id="com.blfillutic.illukey.engine"/>
+    </choice>
+
+    <pkg-ref id="com.blfillutic.illukey.vst3" version="1.0.0">ILLUKEY-VST3.pkg</pkg-ref>
+    <pkg-ref id="com.blfillutic.illukey.au" version="1.0.0">ILLUKEY-AU.pkg</pkg-ref>
+    <pkg-ref id="com.blfillutic.illukey.engine" version="1.0.0">ILLUKEY-Engine.pkg</pkg-ref>
+</installer-gui-script>

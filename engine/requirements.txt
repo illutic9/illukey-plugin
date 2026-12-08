@@ -1,0 +1,10 @@
+# Engine CLI (không cần PySide6 nữa — giao diện nằm trong plugin JUCE)
+# torch cài riêng (Windows dùng bản CPU: --index-url https://download.pytorch.org/whl/cpu)
+yt-dlp[default]
+numpy
+pyinstaller
+soxr
+einops
+rotary-embedding-torch
+tqdm
+beat-this

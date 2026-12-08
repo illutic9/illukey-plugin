@@ -1,0 +1,102 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
+#include "ui/PixelGfx.h"
+#include "ui/Mascot.h"
+#include "ui/Widgets.h"
+#include "ui/Inventory.h"
+#include "ui/StatusBox.h"
+#include "ui/Overlays.h"
+#include <vector>
+
+class IllukeyAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                          public juce::FileDragAndDropTarget,
+                                          public juce::DragAndDropContainer,
+                                          private illukey::AppModel::Listener,
+                                          private juce::Timer
+{
+public:
+    explicit IllukeyAudioProcessorEditor (IllukeyAudioProcessor&);
+    ~IllukeyAudioProcessorEditor() override;
+
+    void paint (juce::Graphics& g) override;
+    void paintOverChildren (juce::Graphics& g) override;
+    void resized() override;
+
+    // juce::FileDragAndDropTarget
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void fileDragEnter (const juce::StringArray& files, int x, int y) override;
+    void fileDragExit (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+
+    /** Dùng cho devtool chụp UI ở các trạng thái khác nhau. */
+    void setPreviewState (illukey::MascotState ms, bool showDonate = false);
+
+private:
+    void modelChanged() override;
+    void modelEvent (illukey::ModelEvent e) override;
+    void timerCallback() override;
+
+    void syncFromModel();
+    void updateMascotState();
+    void openFilePicker();
+    void triggerDownload();
+    void triggerScanSelected();
+    void triggerScaleBpm (double factor);
+    void spawnCoinEffect();
+
+    illukey::AppModel& model;
+
+    // UI widgets
+    illukey::PixelUrlInput     urlInput;
+    illukey::PixelFormatToggle fmtToggle;
+    illukey::PixelButton       downloadBtn;
+    illukey::PixelButton       sfxBtn;
+
+    illukey::InventoryList     inventory;
+
+    illukey::PixelButton       pickBtn;
+    illukey::PixelButton       scanBtn;
+    illukey::PixelButton       halfBtn;
+    illukey::PixelButton       doubleBtn;
+    illukey::PixelButton       folderBtn;
+
+    illukey::HpProgressBar     hpBar;
+    illukey::MascotView        mascot;
+    illukey::StatusDialogueBox statusBox;
+
+    illukey::PixelButton       donateBtn;
+    illukey::PixelButton       instaBtn;
+
+    illukey::ConfirmOverlay    confirmOverlay;
+    illukey::DonateOverlay     donateOverlay;
+
+    std::unique_ptr<juce::FileChooser> fileChooser;
+
+    // Hiệu ứng nền sao/ô vuông pixel trôi chậm
+    struct Star
+    {
+        float x = 0.0f;
+        float y = 0.0f;
+        float speed = 0.3f;
+        int size = 2;
+        bool bright = false;
+    };
+    std::vector<Star> stars;
+
+    // Hiệu ứng đồng xu bay lên khi dò xong
+    struct CoinPop
+    {
+        int x = 0;
+        int y = 0;
+        int life = 0;
+    };
+    std::vector<CoinPop> coins;
+
+    int happyHoldTicks = 0;
+    int errorHoldTicks = 0;
+    bool previewLock = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IllukeyAudioProcessorEditor)
+};

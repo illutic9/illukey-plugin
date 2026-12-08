@@ -1,0 +1,19 @@
+#!/bin/bash
+set -e
+
+VST3="/Library/Audio/Plug-Ins/VST3/ILLUKEY.vst3"
+AU="/Library/Audio/Plug-Ins/Components/ILLUKEY.component"
+ENG="/Library/Application Support/ILLUKEY/engine"
+
+# Đảm bảo quyền thực thi & gỡ quarantine (tránh macOS chặn tiến trình con)
+if [ -d "$ENG" ]; then
+    chmod +x "$ENG/illukey-engine" "$ENG/ffmpeg" "$ENG/ffprobe" "$ENG/deno" 2>/dev/null || true
+    xattr -cr "$ENG" 2>/dev/null || true
+fi
+[ -d "$VST3" ] && xattr -cr "$VST3" 2>/dev/null || true
+[ -d "$AU" ]   && xattr -cr "$AU"   2>/dev/null || true
+
+# Làm mới cache AU của macOS để DAW nhận plugin mới ngay
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+
+exit 0
