@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -52,13 +55,15 @@ jobs:
           & $iscc installer\windows\ILLUKEY.iss
           ls dist\ILLUKEY-Windows-Setup.exe
 
-      - uses: actions/upload-artifact@v4
+      - name: Đăng lên GitHub Releases (tải nhanh qua CDN)
+        uses: softprops/action-gh-release@v2
         with:
-          name: ILLUKEY-Windows-Setup
-          path: dist/ILLUKEY-Windows-Setup.exe
+          tag_name: latest
+          name: ILLUKEY Latest
+          files: dist/ILLUKEY-Windows-Setup.exe
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-latest   # Apple Silicon (arm64)
     steps:
       - uses: actions/checkout@v4
 
@@ -99,7 +104,9 @@ jobs:
           chmod +x scripts/build_installer_mac.sh
           scripts/build_installer_mac.sh
 
-      - uses: actions/upload-artifact@v4
+      - name: Đăng lên GitHub Releases (tải nhanh qua CDN)
+        uses: softprops/action-gh-release@v2
         with:
-          name: ILLUKEY-macOS-arm64-Installer
-          path: dist/ILLUKEY-macOS-arm64-Installer.pkg
+          tag_name: latest
+          name: ILLUKEY Latest
+          files: dist/ILLUKEY-macOS-arm64-Installer.pkg
