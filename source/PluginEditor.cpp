@@ -88,12 +88,7 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
         model.setFormat (f);
     };
     downloadBtn.onClick = [this]() { triggerDownload(); };
-    updateBtn.onClick = [this]()
-    {
-        playSystemBlip (BlipKind::click, model.soundOn);
-        if (updateUrl.isNotEmpty())
-            juce::URL (updateUrl).launchInDefaultBrowser();
-    };
+    updateBtn.onClick = [this]() { triggerSelfUpdate(); };
 
     sfxBtn.onClick = [this]()
     {
@@ -195,19 +190,21 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
         if (info.available)
         {
             self->updateUrl = info.url;
+            self->updateInstallerUrl = info.installerUrlForCurrentOs();
             auto shortVer = info.latestVersion.endsWith (".0")
                                 ? info.latestVersion.dropLastCharacters (2)
                                 : info.latestVersion;
+            self->updateVersionLabel = "v" + shortVer;
             self->updateBtn.setButtonText (U8 ("Cập nhật v") + shortVer);
             self->updateBtn.setTooltip (info.message.isNotEmpty()
                                             ? info.message
-                                            : (U8 ("Bản mới v") + info.latestVersion + " — " + info.url));
+                                            : (U8 ("Bấm để tự tải & cài bản mới v") + info.latestVersion));
             self->updateBtn.setVisible (true);
             if (! self->model.isBusy() && self->model.getStatusKind() != StatusKind::error)
             {
                 auto msg = info.message.isNotEmpty()
                                ? info.message
-                               : (U8 ("Đã có bản mới v") + shortVer + U8 ("! Bấm 'Cập nhật v") + shortVer + U8 ("' ở góc trên để tải."));
+                               : (U8 ("Đã có bản mới v") + shortVer + U8 ("! Bấm 'Cập nhật v") + shortVer + U8 ("' ở góc trên để tự cài."));
                 self->model.setStatus (msg, StatusKind::info);
             }
         }
@@ -484,7 +481,8 @@ void IllukeyAudioProcessorEditor::syncFromModel()
     halfBtn.setEnabled (canScale);
     doubleBtn.setEnabled (canScale);
 
-    hpBar.setProgress (model.getProgress(), busy, model.getStatusKind() == StatusKind::error);
+    if (! updatingPlugin)
+        hpBar.setProgress (model.getProgress(), busy, model.getStatusKind() == StatusKind::error);
     statusBox.setMessage (model.getStatus(), model.getStatusKind(), model.getStatusSerial());
     updateMascotState();
 }
@@ -493,6 +491,12 @@ void IllukeyAudioProcessorEditor::updateMascotState()
 {
     if (previewLock)
         return;
+
+    if (updatingPlugin)
+    {
+        mascot.setState (MascotState::downloading);
+        return;
+    }
 
     switch (model.getActivity())
     {
@@ -544,6 +548,81 @@ void IllukeyAudioProcessorEditor::triggerDownload()
 {
     playSystemBlip (BlipKind::click, model.soundOn);
     model.startDownload (urlInput.getText());
+}
+
+void IllukeyAudioProcessorEditor::triggerSelfUpdate()
+{
+    playSystemBlip (BlipKind::click, model.soundOn);
+    if (updatingPlugin || updateInstallerUrl.isEmpty())
+        return;
+
+    const auto verLbl = updateVersionLabel.isNotEmpty() ? updateVersionLabel : juce::String ("mới");
+    confirmOverlay.ask (
+        U8 ("CẬP NHẬT ") + verLbl.toUpperCase() + "?",
+        U8 ("ILLUKEY sẽ tự tải bộ cài ") + verLbl + U8 (" trực tiếp trong plugin và mở cài đặt ngay. Hãy lưu project DAW trước khi cài đè nhé!"),
+        [this, verLbl]()
+        {
+            playSystemBlip (BlipKind::click, model.soundOn);
+            updatingPlugin = true;
+            updateBtn.setEnabled (false);
+            updateBtn.setButtonText (U8 ("Đang tải..."));
+            hpBar.setProgress (0.0f, true, false);
+            model.setStatus (U8 ("Đang kết nối tải bản cập nhật ") + verLbl + "...", StatusKind::info);
+            updateMascotState();
+
+            juce::Component::SafePointer<IllukeyAudioProcessorEditor> safeEd (this);
+            downloadAndLaunchInstallerAsync (
+                updateInstallerUrl,
+                verLbl,
+                [safeEd, verLbl] (float ratio, juce::int64 dlBytes, juce::int64 totalBytes)
+                {
+                    auto* self = safeEd.getComponent();
+                    if (self == nullptr)
+                        return;
+                    const int pct = juce::jlimit (0, 99, (int) std::round (ratio * 100.0f));
+                    const int dlMb = (int) (dlBytes / (1024 * 1024));
+                    self->hpBar.setProgress (ratio, true, false);
+                    if (totalBytes > 0)
+                    {
+                        const int totMb = (int) (totalBytes / (1024 * 1024));
+                        self->model.setStatus (
+                            U8 ("Đang tải ") + verLbl + ": " + juce::String (pct) + "% ("
+                            + juce::String (dlMb) + "/" + juce::String (totMb) + " MB)...",
+                            StatusKind::info);
+                    }
+                    else
+                    {
+                        self->model.setStatus (
+                            U8 ("Đang tải ") + verLbl + ": " + juce::String (dlMb) + " MB...",
+                            StatusKind::info);
+                    }
+                },
+                [safeEd, verLbl] (bool ok, const juce::String& msg)
+                {
+                    auto* self = safeEd.getComponent();
+                    if (self == nullptr)
+                        return;
+                    self->updatingPlugin = false;
+                    self->updateBtn.setEnabled (true);
+                    self->updateBtn.setButtonText (U8 ("Cập nhật ") + verLbl);
+                    if (ok)
+                    {
+                        self->hpBar.setProgress (1.0f, false, false);
+                        self->happyHoldTicks = 35;
+                        self->spawnCoinEffect();
+                        playSystemBlip (BlipKind::success, self->model.soundOn);
+                        self->model.setStatus (msg, StatusKind::success);
+                    }
+                    else
+                    {
+                        self->hpBar.setProgress (0.0f, false, true);
+                        self->errorHoldTicks = 35;
+                        playSystemBlip (BlipKind::error, self->model.soundOn);
+                        self->model.setStatus (msg, StatusKind::error);
+                    }
+                    self->updateMascotState();
+                });
+        });
 }
 
 void IllukeyAudioProcessorEditor::triggerScanSelected()

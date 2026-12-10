@@ -44,6 +44,7 @@ private:
     void setActiveTab (int tabIndex);
     void openFilePicker();
     void triggerDownload();
+    void triggerSelfUpdate();
     void triggerScanSelected();
     void triggerScaleBpm (double factor);
     void spawnCoinEffect();
@@ -106,7 +107,10 @@ private:
     int errorHoldTicks = 0;
     int activeTab = 0; // 0 = Dò BPM/Key, 1 = Chuyển tông
     bool previewLock = false;
+    bool updatingPlugin = false;
     juce::String updateUrl;
+    juce::String updateInstallerUrl;
+    juce::String updateVersionLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IllukeyAudioProcessorEditor)
 };
