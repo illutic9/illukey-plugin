@@ -8,7 +8,7 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     : AudioProcessorEditor (&p),
       model (p.getModel()),
       downloadBtn (U8 ("TẢI"), true),
-      updateBtn   ("UPDATE", true),
+      updateBtn   (U8 ("Cập nhật phiên bản mới"), true),
       sfxBtn      ("SFX", false),
       pickBtn     (U8 ("CHỌN FILE..."), false),
       scanBtn     (U8 ("DÒ BPM/KEY"), false),
@@ -38,8 +38,8 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
 
     // Cấu hình nút
     downloadBtn.setFontSize (19.0f);
-    updateBtn.setUseLogoFont (true);
-    updateBtn.setFontSize (7.0f);
+    updateBtn.setUseLogoFont (false);
+    updateBtn.setFontSize (16.0f);
     updateBtn.setVisible (false);
     sfxBtn.setUseLogoFont (true);
     sfxBtn.setFontSize (7.0f);
@@ -160,14 +160,16 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
         if (info.available)
         {
             self->updateUrl = info.url;
-            self->updateBtn.setButtonText ("NEW v" + info.latestVersion);
-            self->updateBtn.setTooltip (info.message.isNotEmpty() ? info.message : info.url);
+            self->updateBtn.setButtonText (U8 ("Cập nhật phiên bản mới"));
+            self->updateBtn.setTooltip (info.message.isNotEmpty()
+                                            ? info.message
+                                            : (U8 ("Bản mới v") + info.latestVersion + " — " + info.url));
             self->updateBtn.setVisible (true);
             if (! self->model.isBusy() && self->model.getStatusKind() != StatusKind::error)
             {
                 auto msg = info.message.isNotEmpty()
                                ? info.message
-                               : (U8 ("Đã có bản mới v") + info.latestVersion + U8 ("! Bấm nút NEW ở góc trên để tải."));
+                               : (U8 ("Đã có bản mới v") + info.latestVersion + U8 ("! Bấm 'Cập nhật phiên bản mới' ở góc trên để tải."));
                 self->model.setStatus (msg, StatusKind::info);
             }
         }
@@ -252,9 +254,9 @@ void IllukeyAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
 
 void IllukeyAudioProcessorEditor::resized()
 {
-    // Nút UPDATE (chỉ hiện khi có bản mới) & nút SFX trên thanh tiêu đề
+    // Nút Cập nhật (chỉ hiện khi có bản mới) & nút SFX trên thanh tiêu đề
     sfxBtn.setBounds (px::kWinW - 92, 18, 72, 28);
-    updateBtn.setBounds (px::kWinW - 224, 18, 124, 28);
+    updateBtn.setBounds (px::kWinW - 292, 18, 192, 28);
 
     // Hàng nhập YouTube
     urlInput.setBounds    (10,  62, 434, 34);
