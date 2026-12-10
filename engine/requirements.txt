@@ -1,10 +1,7 @@
-# Engine CLI (không cần PySide6 nữa — giao diện nằm trong plugin JUCE)
+# Engine CLI (KeyBPM-Lab v2 custom models + yt-dlp)
 # torch cài riêng (Windows dùng bản CPU: --index-url https://download.pytorch.org/whl/cpu)
 yt-dlp[default]
 numpy
+scipy
+librosa
 pyinstaller
-soxr
-einops
-rotary-embedding-torch
-tqdm
-beat-this

@@ -1,0 +1,14 @@
+{
+  "key_weights": {
+    "keynet": 0.45,
+    "keycrnn": 0.45,
+    "essentia": 0.05,
+    "dsp": 0.05
+  },
+  "tempo_weights": {
+    "temponet": 0.4,
+    "temponet_v2": 0.45,
+    "essentia": 0.05,
+    "dsp": 0.1
+  }
+}

@@ -8,7 +8,7 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     : AudioProcessorEditor (&p),
       model (p.getModel()),
       downloadBtn (U8 ("TẢI"), true),
-      updateBtn   (U8 ("Cập nhật phiên bản mới"), true),
+      updateBtn   (U8 ("Cập nhật"), true),
       sfxBtn      ("SFX", false),
       pickBtn     (U8 ("CHỌN FILE..."), false),
       scanBtn     (U8 ("DÒ BPM/KEY"), false),
@@ -160,7 +160,10 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
         if (info.available)
         {
             self->updateUrl = info.url;
-            self->updateBtn.setButtonText (U8 ("Cập nhật phiên bản mới"));
+            auto shortVer = info.latestVersion.endsWith (".0")
+                                ? info.latestVersion.dropLastCharacters (2)
+                                : info.latestVersion;
+            self->updateBtn.setButtonText (U8 ("Cập nhật v") + shortVer);
             self->updateBtn.setTooltip (info.message.isNotEmpty()
                                             ? info.message
                                             : (U8 ("Bản mới v") + info.latestVersion + " — " + info.url));
@@ -169,7 +172,7 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
             {
                 auto msg = info.message.isNotEmpty()
                                ? info.message
-                               : (U8 ("Đã có bản mới v") + info.latestVersion + U8 ("! Bấm 'Cập nhật phiên bản mới' ở góc trên để tải."));
+                               : (U8 ("Đã có bản mới v") + shortVer + U8 ("! Bấm 'Cập nhật v") + shortVer + U8 ("' ở góc trên để tải."));
                 self->model.setStatus (msg, StatusKind::info);
             }
         }
@@ -256,7 +259,7 @@ void IllukeyAudioProcessorEditor::resized()
 {
     // Nút Cập nhật (chỉ hiện khi có bản mới) & nút SFX trên thanh tiêu đề
     sfxBtn.setBounds (px::kWinW - 92, 18, 72, 28);
-    updateBtn.setBounds (px::kWinW - 292, 18, 192, 28);
+    updateBtn.setBounds (px::kWinW - 232, 18, 132, 28);
 
     // Hàng nhập YouTube
     urlInput.setBounds    (10,  62, 434, 34);

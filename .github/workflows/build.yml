@@ -27,7 +27,7 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r engine/requirements.txt
 
-      - name: Đóng gói illukey-engine + ffmpeg + ffprobe + deno + Beat This
+      - name: Đóng gói illukey-engine + ffmpeg + ffprobe + deno + KeyBPM AI v2
         shell: pwsh
         run: .\scripts\build_engine_win.ps1
 
@@ -77,7 +77,7 @@ jobs:
           pip install torch
           pip install -r engine/requirements.txt
 
-      - name: Đóng gói illukey-engine + ffmpeg + ffprobe + deno + Beat This
+      - name: Đóng gói illukey-engine + ffmpeg + ffprobe + deno + KeyBPM AI v2
         run: |
           chmod +x scripts/build_engine_mac.sh
           PYTHON=python scripts/build_engine_mac.sh

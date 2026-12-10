@@ -2,7 +2,7 @@
 ; Build: iscc installer\windows\ILLUKEY.iss
 
 #define MyAppName      "ILLUKEY"
-#define MyAppVersion   "1.0.0"
+#define MyAppVersion   "1.1.0"
 #define MyAppPublisher "blf.illutic"
 #define MyAppURL       "https://www.instagram.com/blf.illutic/"
 
@@ -41,5 +41,5 @@ Type: filesandordirs; Name: "{commoncf64}\VST3\ILLUKEY.vst3"
 Type: filesandordirs; Name: "{commonappdata}\ILLUKEY\engine"
 
 [Messages]
-WelcomeLabel2=This will install [name/ver] (VST3 plugin + Beat This AI engine + FFmpeg + Deno) on your computer.%n%nAfter installation, open FL Studio -> Options -> Manage plugins -> Find installed plugins, then load ILLUKEY onto any Mixer slot.
+WelcomeLabel2=This will install [name/ver] (VST3 plugin + KeyBPM AI v2 engine + FFmpeg + Deno) on your computer.%n%nAfter installation, open FL Studio -> Options -> Manage plugins -> Find installed plugins, then load ILLUKEY onto any Mixer slot.
 FinishedLabel=ILLUKEY has been installed!%n%nOpen your DAW (FL Studio / Ableton / Reaper), scan for new VST3 plugins, and add ILLUKEY to any Mixer track.

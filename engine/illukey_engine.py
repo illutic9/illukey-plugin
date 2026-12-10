@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # Giữ nguyên thư mục cũ của app desktop để không mất file đã tải
 OUT_DIR = Path.home() / "Music" / "YT2FL"
@@ -139,7 +139,7 @@ def analyze_one(ch, path):
         ch.emit(event="result", ok=False, file=str(path), error=error_text(e))
         return False
     ch.emit(event="result", ok=True, file=str(path), bpm=int(bpm), key=str(key),
-            bpm_method="fallback" if notes else "beat_this",
+            bpm_method="keybpm_v2",
             note=notes[0] if notes else "")
     return True
 
@@ -215,12 +215,12 @@ def cmd_download(ch, url, fmt):
 def cmd_version(ch):
     import shutil
     d = engine_dir()
-    ckpt = d / "torch_home" / "hub" / "checkpoints" / "beat_this-final0.ckpt"
+    ckpt = d / "checkpoints" / "keynet_best.pt"
     try:
-        import beat_this  # noqa: F401
-        bt = True
+        import keybpm.engine  # noqa: F401
+        kb = True
     except Exception:  # noqa: BLE001
-        bt = False
+        kb = False
     try:
         import yt_dlp
         ytv = yt_dlp.version.__version__
@@ -228,7 +228,7 @@ def cmd_version(ch):
         ytv = None
     ch.emit(event="version", version=VERSION, python=sys.version.split()[0],
             frozen=bool(getattr(sys, "frozen", False)), engine_dir=str(d),
-            beat_this=bt, checkpoint=ckpt.exists(), yt_dlp=ytv,
+            keybpm_v2=kb, checkpoint=ckpt.exists(), yt_dlp=ytv,
             ffmpeg=shutil.which("ffmpeg"), ffprobe=shutil.which("ffprobe"),
             deno=shutil.which("deno"), out_dir=str(OUT_DIR))
     return True

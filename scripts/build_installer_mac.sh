@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${ILLUKEY_VERSION:-1.0.0}"
+VERSION="${ILLUKEY_VERSION:-1.1.0}"
 VST3_SRC="build/cmake/ILLUKEY_artefacts/Release/VST3/ILLUKEY.vst3"
 AU_SRC="build/cmake/ILLUKEY_artefacts/Release/AU/ILLUKEY.component"
 ENG_SRC="dist/engine"
