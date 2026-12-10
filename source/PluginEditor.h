@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "core/UpdateChecker.h"
 #include "ui/PixelGfx.h"
 #include "ui/Mascot.h"
 #include "ui/Widgets.h"
@@ -108,8 +109,7 @@ private:
     int activeTab = 0; // 0 = Dò BPM/Key, 1 = Chuyển tông
     bool previewLock = false;
     bool updatingPlugin = false;
-    juce::String updateUrl;
-    juce::String updateInstallerUrl;
+    illukey::UpdateInfo latestUpdateInfo;
     juce::String updateVersionLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (IllukeyAudioProcessorEditor)

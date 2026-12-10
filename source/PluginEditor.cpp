@@ -189,22 +189,22 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
             return;
         if (info.available)
         {
-            self->updateUrl = info.url;
-            self->updateInstallerUrl = info.installerUrlForCurrentOs();
+            self->latestUpdateInfo = info;
             auto shortVer = info.latestVersion.endsWith (".0")
                                 ? info.latestVersion.dropLastCharacters (2)
                                 : info.latestVersion;
-            self->updateVersionLabel = "v" + shortVer;
-            self->updateBtn.setButtonText (U8 ("Cập nhật v") + shortVer);
+            self->updateVersionLabel = shortVer.isNotEmpty() ? ("v" + shortVer) : U8 ("bản vá");
+            self->updateBtn.setButtonText (
+                info.needPluginUpdate ? (U8 ("Cập nhật v") + shortVer) : U8 ("Cập nhật mới"));
             self->updateBtn.setTooltip (info.message.isNotEmpty()
                                             ? info.message
-                                            : (U8 ("Bấm để tự tải & cài bản mới v") + info.latestVersion));
+                                            : (U8 ("Bấm để cập nhật nhanh ") + self->updateVersionLabel));
             self->updateBtn.setVisible (true);
             if (! self->model.isBusy() && self->model.getStatusKind() != StatusKind::error)
             {
                 auto msg = info.message.isNotEmpty()
                                ? info.message
-                               : (U8 ("Đã có bản mới v") + shortVer + U8 ("! Bấm 'Cập nhật v") + shortVer + U8 ("' ở góc trên để tự cài."));
+                               : (U8 ("Có bản cập nhật mới! Bấm nút góc trên để cập nhật nhanh."));
                 self->model.setStatus (msg, StatusKind::info);
             }
         }
@@ -553,58 +553,61 @@ void IllukeyAudioProcessorEditor::triggerDownload()
 void IllukeyAudioProcessorEditor::triggerSelfUpdate()
 {
     playSystemBlip (BlipKind::click, model.soundOn);
-    if (updatingPlugin || updateInstallerUrl.isEmpty())
+    if (updatingPlugin || ! latestUpdateInfo.available)
         return;
 
-    const auto verLbl = updateVersionLabel.isNotEmpty() ? updateVersionLabel : juce::String ("mới");
+    const auto verLbl = updateVersionLabel.isNotEmpty() ? updateVersionLabel : juce::String (U8 ("mới"));
+    const int nDelta = (int) latestUpdateInfo.pendingFiles.size();
+    const bool needBinary = latestUpdateInfo.needPluginUpdate || latestUpdateInfo.needFullRuntime;
+
+    juce::String detail;
+    if (! needBinary)
+    {
+        detail = U8 ("Chỉ tải ") + juce::String (nDelta)
+               + U8 (" file mới/vá lỗi (giữ nguyên toàn bộ file cũ). Dùng ngay không cần tắt DAW!");
+    }
+    else if (! latestUpdateInfo.needFullRuntime)
+    {
+        detail = U8 ("Chỉ tải gói plugin nhẹ (~4 MB)")
+               + (nDelta > 0 ? (U8 (" + ") + juce::String (nDelta) + U8 (" file mới")) : juce::String())
+               + U8 (", giữ nguyên toàn bộ engine AI & nhạc cũ. Lưu project trước khi cập nhật nhé!");
+    }
+    else
+    {
+        detail = U8 ("Bản cập nhật này có nâng cấp runtime AI mới (~360 MB), giữ nguyên toàn bộ nhạc cũ. Tiếp tục?");
+    }
+
     confirmOverlay.ask (
         U8 ("CẬP NHẬT ") + verLbl.toUpperCase() + "?",
-        U8 ("ILLUKEY sẽ tự tải bộ cài ") + verLbl + U8 (" trực tiếp trong plugin và mở cài đặt ngay. Hãy lưu project DAW trước khi cài đè nhé!"),
-        [this, verLbl]()
+        detail,
+        [this, verLbl, needBinary]()
         {
             playSystemBlip (BlipKind::click, model.soundOn);
             updatingPlugin = true;
             updateBtn.setEnabled (false);
             updateBtn.setButtonText (U8 ("Đang tải..."));
             hpBar.setProgress (0.0f, true, false);
-            model.setStatus (U8 ("Đang kết nối tải bản cập nhật ") + verLbl + "...", StatusKind::info);
+            model.setStatus (U8 ("Đang kiểm tra & tải phần thay đổi của ") + verLbl + "...", StatusKind::info);
             updateMascotState();
 
             juce::Component::SafePointer<IllukeyAudioProcessorEditor> safeEd (this);
-            downloadAndLaunchInstallerAsync (
-                updateInstallerUrl,
+            downloadAndApplyDeltaUpdateAsync (
+                latestUpdateInfo,
                 verLbl,
-                [safeEd, verLbl] (float ratio, juce::int64 dlBytes, juce::int64 totalBytes)
+                [safeEd] (float ratio, const juce::String& statusText)
                 {
                     auto* self = safeEd.getComponent();
                     if (self == nullptr)
                         return;
-                    const int pct = juce::jlimit (0, 99, (int) std::round (ratio * 100.0f));
-                    const int dlMb = (int) (dlBytes / (1024 * 1024));
                     self->hpBar.setProgress (ratio, true, false);
-                    if (totalBytes > 0)
-                    {
-                        const int totMb = (int) (totalBytes / (1024 * 1024));
-                        self->model.setStatus (
-                            U8 ("Đang tải ") + verLbl + ": " + juce::String (pct) + "% ("
-                            + juce::String (dlMb) + "/" + juce::String (totMb) + " MB)...",
-                            StatusKind::info);
-                    }
-                    else
-                    {
-                        self->model.setStatus (
-                            U8 ("Đang tải ") + verLbl + ": " + juce::String (dlMb) + " MB...",
-                            StatusKind::info);
-                    }
+                    self->model.setStatus (statusText, StatusKind::info);
                 },
-                [safeEd, verLbl] (bool ok, const juce::String& msg)
+                [safeEd, verLbl, needBinary] (bool ok, const juce::String& msg)
                 {
                     auto* self = safeEd.getComponent();
                     if (self == nullptr)
                         return;
                     self->updatingPlugin = false;
-                    self->updateBtn.setEnabled (true);
-                    self->updateBtn.setButtonText (U8 ("Cập nhật ") + verLbl);
                     if (ok)
                     {
                         self->hpBar.setProgress (1.0f, false, false);
@@ -612,9 +615,23 @@ void IllukeyAudioProcessorEditor::triggerSelfUpdate()
                         self->spawnCoinEffect();
                         playSystemBlip (BlipKind::success, self->model.soundOn);
                         self->model.setStatus (msg, StatusKind::success);
+                        if (! needBinary)
+                        {
+                            // Đã vá xong trực tiếp không cần cài lại -> ẩn nút Cập nhật
+                            self->latestUpdateInfo.available = false;
+                            self->latestUpdateInfo.pendingFiles.clear();
+                            self->updateBtn.setVisible (false);
+                        }
+                        else
+                        {
+                            self->updateBtn.setEnabled (true);
+                            self->updateBtn.setButtonText (U8 ("Cập nhật ") + verLbl);
+                        }
                     }
                     else
                     {
+                        self->updateBtn.setEnabled (true);
+                        self->updateBtn.setButtonText (U8 ("Cập nhật ") + verLbl);
                         self->hpBar.setProgress (0.0f, false, true);
                         self->errorHoldTicks = 35;
                         playSystemBlip (BlipKind::error, self->model.soundOn);

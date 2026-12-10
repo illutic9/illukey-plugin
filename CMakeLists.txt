@@ -104,6 +104,7 @@ target_link_libraries(ILLUKEY
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_extra
+        juce::juce_cryptography
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -127,5 +128,6 @@ if(ILLUKEY_BUILD_TOOLS)
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_extra
+        juce::juce_cryptography
         juce::juce_recommended_config_flags)
 endif()

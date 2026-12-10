@@ -45,7 +45,7 @@ jobs:
           $pv = Get-ChildItem pluginval_bin -Recurse -Filter pluginval.exe | Select-Object -First 1 -ExpandProperty FullName
           & $pv --strictness-level 5 --validate-in-process --timeout-ms 60000 "build\cmake\ILLUKEY_artefacts\Release\VST3\ILLUKEY.vst3"
 
-      - name: Tạo bộ cài 1-click Windows (ILLUKEY-Windows-Setup.exe)
+      - name: Tạo bộ cài 1-click Windows (Full + Plugin-Only ~4MB)
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -53,14 +53,17 @@ jobs:
             choco install innosetup -y --no-progress
           }
           & $iscc installer\windows\ILLUKEY.iss
-          ls dist\ILLUKEY-Windows-Setup.exe
+          & $iscc installer\windows\ILLUKEY_PluginOnly.iss
+          ls dist\ILLUKEY-Windows-Setup.exe, dist\ILLUKEY-Windows-Plugin-Only.exe
 
       - name: Đăng lên GitHub Releases (tải nhanh qua CDN)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: ILLUKEY Latest
-          files: dist/ILLUKEY-Windows-Setup.exe
+          files: |
+            dist/ILLUKEY-Windows-Setup.exe
+            dist/ILLUKEY-Windows-Plugin-Only.exe
 
   macos:
     runs-on: macos-latest   # Apple Silicon (arm64)
@@ -109,4 +112,6 @@ jobs:
         with:
           tag_name: latest
           name: ILLUKEY Latest
-          files: dist/ILLUKEY-macOS-arm64-Installer.pkg
+          files: |
+            dist/ILLUKEY-macOS-arm64-Installer.pkg
+            dist/ILLUKEY-macOS-Plugin-Only.pkg

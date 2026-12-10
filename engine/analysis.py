@@ -1,11 +1,24 @@
 """Dò BPM và Key bằng mô hình custom KeyBPM-Lab v2 (KeyNet + KeyCRNN + TempoNet + TempoNetV2 + DSP v2)."""
+import os
+import shutil
 import sys
 from pathlib import Path
 
 _engine = None
 
 
+def _user_data_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "ILLUKEY"
+
+
 def _find_checkpoint_dir() -> Path:
+    bundled = None
     candidates = []
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
@@ -16,8 +29,25 @@ def _find_checkpoint_dir() -> Path:
     candidates.append(here / "checkpoints")
     for c in candidates:
         if c.is_dir() and (c / "keynet_best.pt").exists():
-            return c
-    return candidates[0]
+            bundled = c
+            break
+
+    # Nếu có file model được cập nhật tăng dần trong <dataDir>/overrides/checkpoints,
+    # tự động bổ sung các file chưa đổi từ bản gốc để luôn đủ bộ model mà không phải tải lại file cũ.
+    override_dir = _user_data_dir() / "overrides" / "checkpoints"
+    if override_dir.is_dir() and any(override_dir.iterdir()):
+        if bundled is not None:
+            for item in bundled.iterdir():
+                dst = override_dir / item.name
+                if item.is_file() and not dst.exists():
+                    try:
+                        shutil.copy2(item, dst)
+                    except OSError:
+                        pass
+        if (override_dir / "keynet_best.pt").exists():
+            return override_dir
+
+    return bundled if bundled is not None else candidates[0]
 
 
 def _get_engine():

@@ -7,12 +7,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${ILLUKEY_VERSION:-1.1.0}"
+VERSION="${ILLUKEY_VERSION:-1.2.0}"
 VST3_SRC="build/cmake/ILLUKEY_artefacts/Release/VST3/ILLUKEY.vst3"
 AU_SRC="build/cmake/ILLUKEY_artefacts/Release/AU/ILLUKEY.component"
 ENG_SRC="dist/engine"
 STAGE="build/pkg"
 OUT_PKG="dist/ILLUKEY-macOS-arm64-Installer.pkg"
+OUT_PLUGIN_ONLY_PKG="dist/ILLUKEY-macOS-Plugin-Only.pkg"
 
 for p in "$VST3_SRC" "$AU_SRC" "$ENG_SRC/illukey-engine"; do
   if [ ! -e "$p" ]; then
@@ -58,12 +59,17 @@ pkgbuild --root "$STAGE/engine" \
          "$STAGE/pkgs/ILLUKEY-Engine.pkg"
 
 mkdir -p dist
-rm -f "$OUT_PKG"
+rm -f "$OUT_PKG" "$OUT_PLUGIN_ONLY_PKG"
 
 productbuild --distribution installer/macos/distribution.xml \
              --resources installer/macos \
              --package-path "$STAGE/pkgs" \
              "$OUT_PKG"
 
-ls -lh "$OUT_PKG"
-echo "Installer OK: $OUT_PKG"
+productbuild --distribution installer/macos/distribution_plugin_only.xml \
+             --resources installer/macos \
+             --package-path "$STAGE/pkgs" \
+             "$OUT_PLUGIN_ONLY_PKG"
+
+ls -lh "$OUT_PKG" "$OUT_PLUGIN_ONLY_PKG"
+echo "Installers OK: $OUT_PKG & $OUT_PLUGIN_ONLY_PKG"

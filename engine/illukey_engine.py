@@ -56,12 +56,20 @@ def engine_dir():
 
 
 def setup_env():
-    """ffmpeg/ffprobe/deno nằm cạnh file chạy engine; checkpoint Beat This đóng gói sẵn."""
+    """ffmpeg/ffprobe/deno nằm cạnh file chạy engine; hỗ trợ thư mục overrides/ cho cập nhật tăng dần."""
     d = engine_dir()
     extra = [str(d), str(d / "bin")]
     if hasattr(sys, "_MEIPASS"):
         extra.append(sys._MEIPASS)
     os.environ["PATH"] = os.pathsep.join(extra + [os.environ.get("PATH", "")])
+
+    # Ưu tiên code Python được cập nhật tăng dần trong <dataDir>/overrides/scripts
+    overrides_scripts = data_dir() / "overrides" / "scripts"
+    if overrides_scripts.is_dir():
+        sp = str(overrides_scripts)
+        if sp not in sys.path:
+            sys.path.insert(0, sp)
+
     # torch.hub tìm checkpoint tại $TORCH_HOME/hub/checkpoints/beat_this-final0.ckpt
     torch_home = d / "torch_home"
     if torch_home.is_dir() and not os.environ.get("TORCH_HOME"):

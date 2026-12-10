@@ -1,8 +1,12 @@
 {
   "version": "1.2.0",
-  "message": "Đã có bản v1.2 (thêm tab Chuyển Tông + nút Góp Ý)! Bấm nút góc trên để cập nhật.",
+  "message": "Đã có bản v1.2 (tab Chuyển Tông + nút Góp Ý + cập nhật tăng dần)! Bấm nút góc trên để cập nhật.",
   "url": "https://illutic.com/#illukey-download",
   "macUrl": "https://github.com/illutic9/illukey-plugin/releases/download/latest/ILLUKEY-macOS-arm64-Installer.pkg",
   "winUrl": "https://github.com/illutic9/illukey-plugin/releases/download/latest/ILLUKEY-Windows-Setup.exe",
+  "pluginOnlyMacUrl": "https://github.com/illutic9/illukey-plugin/releases/download/latest/ILLUKEY-macOS-Plugin-Only.pkg",
+  "pluginOnlyWinUrl": "https://github.com/illutic9/illukey-plugin/releases/download/latest/ILLUKEY-Windows-Plugin-Only.exe",
+  "runtimeVersion": 1,
+  "files": [],
   "notice": ""
 }

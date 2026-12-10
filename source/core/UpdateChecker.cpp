@@ -1,5 +1,6 @@
 #include "UpdateChecker.h"
 #include "Engine.h"
+#include <juce_cryptography/juce_cryptography.h>
 #include <juce_events/juce_events.h>
 #include <tuple>
 
@@ -20,6 +21,63 @@ namespace illukey
             int min = parts.size() > 1 ? parts[1].getIntValue() : 0;
             int pat = parts.size() > 2 ? parts[2].getIntValue() : 0;
             return { maj, min, pat };
+        }
+
+        bool isSafeRelativePath (const juce::String& rel)
+        {
+            if (rel.isEmpty() || rel.startsWith ("/") || rel.startsWith ("\\") || rel.contains (":"))
+                return false;
+            if (rel.contains (".."))
+                return false;
+            return true;
+        }
+
+        juce::String fileSha256Hex (const juce::File& f)
+        {
+            if (! f.existsAsFile())
+                return {};
+            return juce::SHA256 (f).toHexString().toLowerCase();
+        }
+
+        int readLocalRuntimeVersion()
+        {
+            auto f = EngineRunner::expectedDir().getChildFile ("updates").getChildFile ("runtime_version.txt");
+            if (f.existsAsFile())
+                return juce::jmax (1, f.loadFileAsString().trim().getIntValue());
+            return 1;
+        }
+
+        void writeLocalRuntimeVersion (int ver)
+        {
+            auto dir = EngineRunner::expectedDir().getChildFile ("updates");
+            dir.createDirectory();
+            dir.getChildFile ("runtime_version.txt").replaceWithText (juce::String (ver));
+        }
+
+        /** Kiểm tra xem file delta đã tồn tại đúng SHA-256 trên máy chưa (trong overrides/ hoặc engine/). */
+        bool isDeltaFileUpToDate (const DeltaFile& df)
+        {
+            auto dataDir = EngineRunner::expectedDir();
+            auto ovFile = dataDir.getChildFile ("overrides").getChildFile (df.relativePath);
+            if (ovFile.existsAsFile())
+            {
+                if (df.sha256.isEmpty())
+                    return true;
+                if (fileSha256Hex (ovFile) == df.sha256.toLowerCase())
+                    return true;
+            }
+
+            // Kiểm tra bản cài sẵn trong thư mục engine (tránh tải lại file model đã đóng gói sẵn)
+            if (df.sha256.isNotEmpty())
+            {
+                auto engFile1 = dataDir.getChildFile ("engine").getChildFile (df.relativePath);
+                if (engFile1.existsAsFile() && fileSha256Hex (engFile1) == df.sha256.toLowerCase())
+                    return true;
+                auto engFile2 = dataDir.getChildFile ("engine").getChildFile ("_internal").getChildFile (df.relativePath);
+                if (engFile2.existsAsFile() && fileSha256Hex (engFile2) == df.sha256.toLowerCase())
+                    return true;
+            }
+            return false;
         }
 
         // Quản lý luồng kiểm tra trong DeletedAtShutdown để dừng sạch trước khi VST3 DLL unload
@@ -140,7 +198,10 @@ namespace illukey
                                 auto url    = json.getProperty ("url", "").toString().trim();
                                 auto macUrl = json.getProperty ("macUrl", "").toString().trim();
                                 auto winUrl = json.getProperty ("winUrl", "").toString().trim();
+                                auto poMac  = json.getProperty ("pluginOnlyMacUrl", "").toString().trim();
+                                auto poWin  = json.getProperty ("pluginOnlyWinUrl", "").toString().trim();
                                 auto notice = json.getProperty ("notice", "").toString().trim();
+                                const int rtVer = juce::jmax (1, (int) json.getProperty ("runtimeVersion", 1));
 
                                 if (url.startsWithIgnoreCase ("https://") || url.startsWithIgnoreCase ("http://"))
                                     result.url = url;
@@ -148,10 +209,43 @@ namespace illukey
                                     result.macUrl = macUrl;
                                 if (winUrl.startsWithIgnoreCase ("https://"))
                                     result.winUrl = winUrl;
+                                if (poMac.startsWithIgnoreCase ("https://"))
+                                    result.pluginOnlyMacUrl = poMac;
+                                if (poWin.startsWithIgnoreCase ("https://"))
+                                    result.pluginOnlyWinUrl = poWin;
+
                                 result.latestVersion = latest;
                                 result.message = msg;
                                 result.notice = notice;
-                                result.available = isNewerVersion (ILLUKEY_VERSION_STRING, latest);
+                                result.remoteRuntimeVersion = rtVer;
+                                result.needPluginUpdate = isNewerVersion (ILLUKEY_VERSION_STRING, latest);
+                                result.needFullRuntime = (rtVer > readLocalRuntimeVersion());
+
+                                // Quét danh sách file delta (model/script): chỉ xếp hàng tải file chưa có hoặc khác SHA-256
+                                if (auto* arr = json.getProperty ("files", juce::var()).getArray())
+                                {
+                                    for (const auto& item : *arr)
+                                    {
+                                        if (threadShouldExit())
+                                            break;
+                                        if (! item.isObject())
+                                            continue;
+                                        DeltaFile df;
+                                        df.relativePath = item.getProperty ("path", "").toString().trim();
+                                        df.url          = item.getProperty ("url", "").toString().trim();
+                                        df.sha256       = item.getProperty ("sha256", "").toString().trim().toLowerCase();
+                                        df.size         = (juce::int64) item.getProperty ("size", 0);
+
+                                        if (! isSafeRelativePath (df.relativePath) || ! df.url.startsWithIgnoreCase ("https://"))
+                                            continue;
+                                        if (! isDeltaFileUpToDate (df))
+                                            result.pendingFiles.push_back (std::move (df));
+                                    }
+                                }
+
+                                result.available = result.needPluginUpdate
+                                                || result.needFullRuntime
+                                                || ! result.pendingFiles.empty();
                             }
                         }
                     }
@@ -175,7 +269,6 @@ namespace illukey
                             fn (result);
                 });
 
-                // Gửi ping ẩn danh nhẹ (mã UUID ngẫu nhiên, phiên bản, HĐH) để thống kê người dùng
                 sendAnonymousPing();
             }
 
@@ -188,92 +281,97 @@ namespace illukey
 
         JUCE_IMPLEMENT_SINGLETON (UpdateManager)
 
-        // Luồng tải trực tiếp bộ cài (.pkg/.exe) trong DeletedAtShutdown để dừng sạch khi đóng DAW
-        class InstallerDownloader final : private juce::DeletedAtShutdown,
-                                          private juce::Thread
+        // Luồng cập nhật tăng dần (chỉ tải file mới/thay đổi + gói Plugin-Only ~4 MB nếu đổi UI)
+        class DeltaUpdater final : private juce::DeletedAtShutdown,
+                                   private juce::Thread
         {
         public:
-            InstallerDownloader() : juce::Thread ("ILLUKEY-UpdaterDL") {}
+            DeltaUpdater() : juce::Thread ("ILLUKEY-DeltaUpdater") {}
 
-            ~InstallerDownloader() override
+            ~DeltaUpdater() override
             {
                 signalThreadShouldExit();
                 stopThread (3000);
                 clearSingletonInstance();
             }
 
-            void startDownload (const juce::String& url,
-                                const juce::String& ver,
-                                std::function<void (float, juce::int64, juce::int64)> progressCb,
-                                std::function<void (bool, const juce::String&)> doneCb)
+            void start (const UpdateInfo& info,
+                        const juce::String& ver,
+                        std::function<void (float, const juce::String&)> progressCb,
+                        std::function<void (bool, const juce::String&)> doneCb)
             {
                 if (isThreadRunning())
                 {
                     if (doneCb)
-                        doneCb (false, juce::String::fromUTF8 ("Đang tải bản cập nhật rồi, chờ xíu nhé!"));
+                        doneCb (false, juce::String::fromUTF8 ("Đang cập nhật rồi, chờ xíu nhé!"));
                     return;
                 }
 
-                targetUrl = url;
+                plan = info;
                 versionStr = ver;
                 onProgress = std::move (progressCb);
                 onDone = std::move (doneCb);
                 startThread (juce::Thread::Priority::normal);
             }
 
-            JUCE_DECLARE_SINGLETON_SINGLETHREADED_MINIMAL (InstallerDownloader)
+            JUCE_DECLARE_SINGLETON_SINGLETHREADED_MINIMAL (DeltaUpdater)
 
         private:
-            void notifyDone (bool ok, const juce::String& msg)
+            void postProgress (float ratio, const juce::String& text)
             {
-                auto cb = std::move (onDone);
-                onProgress = {};
-                if (cb && ! threadShouldExit())
+                if (onProgress && ! threadShouldExit())
                 {
-                    juce::MessageManager::callAsync ([cb = std::move (cb), ok, msg]() { cb (ok, msg); });
+                    auto fn = onProgress;
+                    juce::MessageManager::callAsync ([fn, ratio, text]() { fn (ratio, text); });
                 }
             }
 
-            void run() override
+            void postDone (bool ok, const juce::String& msg)
             {
-                auto updateDir = EngineRunner::expectedDir().getChildFile ("updates");
-                updateDir.createDirectory();
+                auto fn = std::move (onDone);
+                onProgress = {};
+                if (fn && ! threadShouldExit())
+                {
+                    juce::MessageManager::callAsync ([fn = std::move (fn), ok, msg]() { fn (ok, msg); });
+                }
+            }
 
-               #if JUCE_MAC
-                const juce::String fileName ("ILLUKEY-macOS-arm64-Installer.pkg");
-               #elif JUCE_WINDOWS
-                const juce::String fileName ("ILLUKEY-Windows-Setup.exe");
-               #else
-                const juce::String fileName ("ILLUKEY-Installer.bin");
-               #endif
-
-                auto finalFile = updateDir.getChildFile (fileName);
-                auto partFile  = updateDir.getChildFile (fileName + ".part");
+            bool downloadSingleFile (const juce::String& url,
+                                     const juce::File& destFile,
+                                     const juce::String& expectedSha256,
+                                     juce::int64 minBytes,
+                                     float progressStart,
+                                     float progressSpan,
+                                     const juce::String& label,
+                                     juce::String& errOut)
+            {
+                destFile.getParentDirectory().createDirectory();
+                auto partFile = destFile.getSiblingFile (destFile.getFileName() + ".part");
                 partFile.deleteFile();
 
                 auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
                                 .withConnectionTimeoutMs (15000)
                                 .withNumRedirectsToFollow (6);
 
-                auto stream = juce::URL (targetUrl).createInputStream (opts);
+                auto stream = juce::URL (url).createInputStream (opts);
                 if (stream == nullptr)
                 {
-                    notifyDone (false, juce::String::fromUTF8 ("Không kết nối được máy chủ tải. Hãy kiểm tra mạng hoặc tải từ illutic.com."));
-                    return;
+                    errOut = juce::String::fromUTF8 ("Không kết nối được để tải ") + label + ".";
+                    return false;
                 }
 
                 const juce::int64 totalBytes = stream->getTotalLength();
                 juce::FileOutputStream out (partFile);
                 if (! out.openedOk())
                 {
-                    notifyDone (false, juce::String::fromUTF8 ("Không ghi được file tạm vào thư mục cập nhật."));
-                    return;
+                    errOut = juce::String::fromUTF8 ("Không ghi được file tạm: ") + label;
+                    return false;
                 }
 
                 constexpr int kBufSize = 65536;
                 juce::HeapBlock<char> buf (kBufSize);
                 juce::int64 downloaded = 0;
-                juce::int64 lastReportMs = 0;
+                double lastReportMs = 0.0;
 
                 while (! threadShouldExit() && ! stream->isExhausted())
                 {
@@ -284,23 +382,30 @@ namespace illukey
                     {
                         out.flush();
                         partFile.deleteFile();
-                        notifyDone (false, juce::String::fromUTF8 ("Ổ đĩa đầy hoặc lỗi ghi file khi tải bản cập nhật."));
-                        return;
+                        errOut = juce::String::fromUTF8 ("Lỗi ghi đĩa khi tải ") + label + ".";
+                        return false;
                     }
                     downloaded += n;
 
-                    const auto nowMs = juce::Time::getMillisecondCounterHiRes();
-                    if (onProgress && (nowMs - (double) lastReportMs > 120.0))
+                    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+                    if (nowMs - lastReportMs > 120.0)
                     {
-                        lastReportMs = (juce::int64) nowMs;
-                        float ratio = (totalBytes > 0)
-                                          ? juce::jlimit (0.0f, 0.99f, (float) ((double) downloaded / (double) totalBytes))
-                                          : 0.0f;
-                        auto cb = onProgress;
-                        juce::MessageManager::callAsync ([cb, ratio, downloaded, totalBytes]()
-                        {
-                            cb (ratio, downloaded, totalBytes);
-                        });
+                        lastReportMs = nowMs;
+                        const float localRatio = (totalBytes > 0)
+                                                     ? juce::jlimit (0.0f, 0.99f, (float) ((double) downloaded / (double) totalBytes))
+                                                     : 0.5f;
+                        const float overall = juce::jlimit (0.0f, 0.99f, progressStart + localRatio * progressSpan);
+                        juce::String sizeStr;
+                        if (totalBytes >= 1024 * 1024)
+                            sizeStr = juce::String ((int) (downloaded / (1024 * 1024))) + "/"
+                                    + juce::String ((int) (totalBytes / (1024 * 1024))) + " MB";
+                        else if (totalBytes > 0)
+                            sizeStr = juce::String ((int) (downloaded / 1024)) + "/"
+                                    + juce::String ((int) (totalBytes / 1024)) + " KB";
+                        else
+                            sizeStr = juce::String ((int) (downloaded / 1024)) + " KB";
+
+                        postProgress (overall, juce::String::fromUTF8 ("Đang tải ") + label + " (" + sizeStr + ")...");
                     }
                 }
 
@@ -309,50 +414,137 @@ namespace illukey
                 if (threadShouldExit())
                 {
                     partFile.deleteFile();
-                    return;
+                    return false;
                 }
 
-                // Kiểm tra file hợp lệ (> 5 MB, tránh trường hợp CDN trả trang HTML lỗi)
-                if (downloaded < 5 * 1024 * 1024 || (totalBytes > 0 && downloaded < totalBytes))
+                if (downloaded < minBytes || (totalBytes > 0 && downloaded < totalBytes))
                 {
                     partFile.deleteFile();
-                    notifyDone (false, juce::String::fromUTF8 ("Tải bị ngắt giữa chừng. Bấm 'Cập nhật' để thử lại nhé!"));
-                    return;
+                    errOut = juce::String::fromUTF8 ("Tải ") + label + juce::String::fromUTF8 (" bị gián đoạn. Bấm Cập nhật để thử lại!");
+                    return false;
                 }
 
-                finalFile.deleteFile();
-                if (! partFile.moveFileTo (finalFile))
+                if (expectedSha256.isNotEmpty())
+                {
+                    const auto actual = fileSha256Hex (partFile);
+                    if (actual != expectedSha256.toLowerCase())
+                    {
+                        partFile.deleteFile();
+                        errOut = juce::String::fromUTF8 ("File tải về sai mã SHA-256: ") + label;
+                        return false;
+                    }
+                }
+
+                destFile.deleteFile();
+                if (! partFile.moveFileTo (destFile))
                 {
                     partFile.deleteFile();
-                    notifyDone (false, juce::String::fromUTF8 ("Không lưu được file cài đặt vừa tải."));
+                    errOut = juce::String::fromUTF8 ("Không thể lưu file cập nhật: ") + label;
+                    return false;
+                }
+
+                return true;
+            }
+
+            void run() override
+            {
+                const int nDelta = (int) plan.pendingFiles.size();
+                const bool needBinary = plan.needPluginUpdate || plan.needFullRuntime;
+                const int totalSteps = nDelta + (needBinary ? 1 : 0);
+
+                if (totalSteps == 0)
+                {
+                    postDone (true, juce::String::fromUTF8 ("Bạn đã ở phiên bản mới nhất rồi!"));
                     return;
                 }
 
-                // Tự động mở bộ cài đặt cho hệ điều hành hiện tại
-               #if JUCE_WINDOWS
-                const bool launched = finalFile.startAsProcess ("/SILENT");
+                const float stepSpan = 1.0f / (float) totalSteps;
+                int stepIdx = 0;
+
+                // 1) Tải từng file delta mới/thay đổi vào <dataDir>/overrides/ (giữ nguyên toàn bộ file cũ!)
+                auto overridesRoot = EngineRunner::expectedDir().getChildFile ("overrides");
+                for (const auto& df : plan.pendingFiles)
+                {
+                    if (threadShouldExit())
+                        return;
+
+                    auto dest = overridesRoot.getChildFile (df.relativePath);
+                    auto shortName = dest.getFileName();
+                    juce::String err;
+                    if (! downloadSingleFile (df.url, dest, df.sha256, 1,
+                                              stepIdx * stepSpan, stepSpan, shortName, err))
+                    {
+                        postDone (false, err);
+                        return;
+                    }
+                    ++stepIdx;
+                }
+
+                // Nếu CHỈ cập nhật file model/script (không sửa binary plugin C++), xong luôn không cần tắt DAW!
+                if (! needBinary)
+                {
+                    postDone (true, juce::String::fromUTF8 ("Đã cập nhật xong ") + juce::String (nDelta)
+                                    + juce::String::fromUTF8 (" file mới! Dùng ngay không cần khởi động lại DAW."));
+                    return;
+                }
+
+                // 2) Tải gói Plugin-Only (~4 MB) nếu không đổi runtime, hoặc Full (~360 MB) nếu đổi runtime
+                auto updateDir = EngineRunner::expectedDir().getChildFile ("updates");
+                updateDir.createDirectory();
+
+                const bool useFull = plan.needFullRuntime;
+                const auto url = useFull ? plan.fullInstallerUrlForCurrentOs()
+                                         : plan.pluginOnlyUrlForCurrentOs();
+                const juce::int64 minBytes = useFull ? (5 * 1024 * 1024) : (200 * 1024);
+
+               #if JUCE_MAC
+                const juce::String fileName = useFull ? "ILLUKEY-macOS-arm64-Installer.pkg"
+                                                      : "ILLUKEY-macOS-Plugin-Only.pkg";
+               #elif JUCE_WINDOWS
+                const juce::String fileName = useFull ? "ILLUKEY-Windows-Setup.exe"
+                                                      : "ILLUKEY-Windows-Plugin-Only.exe";
                #else
-                const bool launched = finalFile.startAsProcess();
+                const juce::String fileName = "ILLUKEY-Update.bin";
+               #endif
+
+                auto installerFile = updateDir.getChildFile (fileName);
+                const auto pkgLabel = useFull ? (versionStr + " (Full)")
+                                              : (versionStr + " (Plugin-Only)");
+                juce::String err;
+                if (! downloadSingleFile (url, installerFile, {}, minBytes,
+                                          stepIdx * stepSpan, stepSpan, pkgLabel, err))
+                {
+                    postDone (false, err);
+                    return;
+                }
+
+                if (useFull)
+                    writeLocalRuntimeVersion (plan.remoteRuntimeVersion);
+
+               #if JUCE_WINDOWS
+                const bool launched = installerFile.startAsProcess ("/SILENT");
+               #else
+                const bool launched = installerFile.startAsProcess();
                #endif
 
                 if (! launched)
                 {
-                    finalFile.revealToUser();
-                    notifyDone (true, juce::String::fromUTF8 ("Đã tải xong! Hãy mở file vừa hiện lên để cài đặt."));
+                    installerFile.revealToUser();
+                    postDone (true, juce::String::fromUTF8 ("Đã tải xong gói cập nhật! Mở file vừa hiện lên để hoàn tất."));
                     return;
                 }
 
-                notifyDone (true, juce::String::fromUTF8 ("Đã mở bộ cài ") + versionStr
-                                + juce::String::fromUTF8 ("! Hoàn tất cài đặt rồi mở lại DAW để dùng bản mới."));
+                postDone (true, juce::String::fromUTF8 ("Đã mở cập nhật ") + versionStr
+                                + juce::String::fromUTF8 (" (giữ nguyên toàn bộ engine & nhạc cũ)! Hoàn tất rồi mở lại DAW."));
             }
 
-            juce::String targetUrl;
+            UpdateInfo plan;
             juce::String versionStr;
-            std::function<void (float, juce::int64, juce::int64)> onProgress;
+            std::function<void (float, const juce::String&)> onProgress;
             std::function<void (bool, const juce::String&)> onDone;
         };
 
-        JUCE_IMPLEMENT_SINGLETON (InstallerDownloader)
+        JUCE_IMPLEMENT_SINGLETON (DeltaUpdater)
     }
 
     bool isNewerVersion (const juce::String& current, const juce::String& remote)
@@ -368,13 +560,13 @@ namespace illukey
             mgr->request (std::move (onResult));
     }
 
-    void downloadAndLaunchInstallerAsync (
-        const juce::String& installerUrl,
+    void downloadAndApplyDeltaUpdateAsync (
+        const UpdateInfo& info,
         const juce::String& versionLabel,
-        std::function<void (float, juce::int64, juce::int64)> onProgress,
+        std::function<void (float, const juce::String&)> onProgress,
         std::function<void (bool, const juce::String&)> onDone)
     {
-        if (auto* dl = InstallerDownloader::getInstance())
-            dl->startDownload (installerUrl, versionLabel, std::move (onProgress), std::move (onDone));
+        if (auto* u = DeltaUpdater::getInstance())
+            u->start (info, versionLabel, std::move (onProgress), std::move (onDone));
     }
 }
