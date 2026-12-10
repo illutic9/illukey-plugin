@@ -53,4 +53,47 @@ namespace illukey
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DonateOverlay)
     };
+
+    /** Hộp thoại Góp ý / Hỗ trợ khách hàng gửi thẳng về Netlify Forms trên illutic.com. */
+    class FeedbackOverlay : public juce::Component
+    {
+    public:
+        FeedbackOverlay();
+        ~FeedbackOverlay() override;
+
+        void show();
+        void dismiss();
+
+        std::function<void()> onClickSound;
+
+        void paint (juce::Graphics& g) override;
+        void resized() override;
+        void mouseDown (const juce::MouseEvent& e) override;
+
+    private:
+        juce::Rectangle<int> boxBounds() const;
+        void setCategory (int idx);
+        void submitFeedback();
+
+        int categoryIdx = 0; // 0: Báo lỗi, 1: Góp ý, 2: Hỗ trợ
+        bool sending = false;
+        bool statusError = false;
+        juce::String statusMsg;
+
+        PixelButton catBugBtn;
+        PixelButton catIdeaBtn;
+        PixelButton catHelpBtn;
+
+        juce::TextEditor contactInput;
+        juce::TextEditor messageInput;
+
+        PixelButton igBtn;
+        PixelButton closeBtn;
+        PixelButton sendBtn;
+
+        class SendThread;
+        std::unique_ptr<SendThread> sendThread;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FeedbackOverlay)
+    };
 }

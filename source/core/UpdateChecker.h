@@ -9,6 +9,8 @@ namespace illukey
         "https://raw.githubusercontent.com/illutic9/illukey-plugin/main/version.json";
     inline constexpr const char* kDefaultReleaseUrl =
         "https://github.com/illutic9/illukey-plugin/releases/latest";
+    inline constexpr const char* kTelemetryPingUrl =
+        "https://illutic.com/api/ping";
 
     struct UpdateInfo
     {

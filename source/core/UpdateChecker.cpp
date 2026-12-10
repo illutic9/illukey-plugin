@@ -1,4 +1,5 @@
 #include "UpdateChecker.h"
+#include "Engine.h"
 #include <juce_events/juce_events.h>
 #include <tuple>
 
@@ -73,6 +74,46 @@ namespace illukey
             JUCE_DECLARE_SINGLETON_SINGLETHREADED_MINIMAL (UpdateManager)
 
         private:
+            void sendAnonymousPing()
+            {
+                if (threadShouldExit())
+                    return;
+
+                auto dir = EngineRunner::expectedDir();
+                auto idFile = dir.getChildFile ("device_id.txt");
+                juce::String deviceId;
+                if (idFile.existsAsFile())
+                    deviceId = idFile.loadFileAsString().trim();
+
+                if (deviceId.length() < 8 || deviceId.length() > 64)
+                {
+                    deviceId = juce::Uuid().toString();
+                    dir.createDirectory();
+                    idFile.replaceWithText (deviceId);
+                }
+
+               #if JUCE_MAC
+                const juce::String osName ("macOS");
+               #elif JUCE_WINDOWS
+                const juce::String osName ("Windows");
+               #else
+                const juce::String osName ("Other");
+               #endif
+
+                auto postBody = "id=" + juce::URL::addEscapeChars (deviceId, true)
+                              + "&v=" + juce::URL::addEscapeChars (ILLUKEY_VERSION_STRING, true)
+                              + "&os=" + juce::URL::addEscapeChars (osName, true);
+
+                auto url = juce::URL (kTelemetryPingUrl).withPOSTData (postBody);
+                auto opts = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
+                                .withConnectionTimeoutMs (4000)
+                                .withNumRedirectsToFollow (2)
+                                .withExtraHeaders ("Content-Type: application/x-www-form-urlencoded\r\n");
+
+                if (auto stream = url.createInputStream (opts))
+                    stream->readEntireStreamAsString();
+            }
+
             void run() override
             {
                 UpdateInfo result;
@@ -127,6 +168,9 @@ namespace illukey
                         if (fn)
                             fn (result);
                 });
+
+                // Gửi ping ẩn danh nhẹ (mã UUID ngẫu nhiên, phiên bản, HĐH) để thống kê người dùng
+                sendAnonymousPing();
             }
 
             juce::CriticalSection lock;

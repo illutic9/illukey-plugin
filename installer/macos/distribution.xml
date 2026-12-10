@@ -31,7 +31,7 @@
         <pkg-ref id="com.blfillutic.illukey.engine"/>
     </choice>
 
-    <pkg-ref id="com.blfillutic.illukey.vst3" version="1.1.0">ILLUKEY-VST3.pkg</pkg-ref>
-    <pkg-ref id="com.blfillutic.illukey.au" version="1.1.0">ILLUKEY-AU.pkg</pkg-ref>
-    <pkg-ref id="com.blfillutic.illukey.engine" version="1.1.0">ILLUKEY-Engine.pkg</pkg-ref>
+    <pkg-ref id="com.blfillutic.illukey.vst3" version="1.2.0">ILLUKEY-VST3.pkg</pkg-ref>
+    <pkg-ref id="com.blfillutic.illukey.au" version="1.2.0">ILLUKEY-AU.pkg</pkg-ref>
+    <pkg-ref id="com.blfillutic.illukey.engine" version="1.2.0">ILLUKEY-Engine.pkg</pkg-ref>
 </installer-gui-script>

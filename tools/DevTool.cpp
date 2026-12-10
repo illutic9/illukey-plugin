@@ -45,8 +45,16 @@ int main (int argc, char* argv[])
         savePng ("ui_happy.png");
 
         // 4) Donate QR overlay
-        editor->setPreviewState (illukey::MascotState::idle, true);
+        editor->setPreviewState (illukey::MascotState::idle, true, false);
         savePng ("ui_donate.png");
+
+        // 5) Key Shift Tab
+        editor->setPreviewState (illukey::MascotState::idle, false, true, false);
+        savePng ("ui_keyshift.png");
+
+        // 6) Feedback / Support Overlay
+        editor->setPreviewState (illukey::MascotState::idle, false, false, true);
+        savePng ("ui_feedback.png");
         return 0;
     }
 

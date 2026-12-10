@@ -7,6 +7,8 @@ using namespace illukey;
 IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor& p)
     : AudioProcessorEditor (&p),
       model (p.getModel()),
+      tabMainBtn  (U8 ("DÒ BPM/KEY"), true),
+      tabKeyBtn   (U8 ("CHUYỂN TÔNG"), false),
       downloadBtn (U8 ("TẢI"), true),
       updateBtn   (U8 ("Cập nhật"), true),
       sfxBtn      ("SFX", false),
@@ -15,6 +17,7 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
       halfBtn     (U8 ("BPM ÷2"), false),
       doubleBtn   ("BPM x2", false),
       folderBtn   (U8 ("THƯ MỤC"), false),
+      feedbackBtn (U8 ("GÓP Ý"), false),
       donateBtn   ("DONATE", false),
       instaBtn    ("", false)
 {
@@ -37,6 +40,8 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     }
 
     // Cấu hình nút
+    tabMainBtn.setFontSize (16.0f);
+    tabKeyBtn.setFontSize (16.0f);
     downloadBtn.setFontSize (19.0f);
     updateBtn.setUseLogoFont (false);
     updateBtn.setFontSize (16.0f);
@@ -52,6 +57,8 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     folderBtn.setFontSize (17.0f);
     folderBtn.setIcon (&px::iconFolder(), 1);
 
+    feedbackBtn.setFontSize (16.0f);
+
     donateBtn.setUseLogoFont (true);
     donateBtn.setFontSize (7.5f);
     donateBtn.setIcon (&px::iconHeart(), 1);
@@ -60,6 +67,20 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     instaBtn.setTooltip (kInstagramUrl);
 
     // Kết nối sự kiện
+    tabMainBtn.onClick = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        setActiveTab (0);
+    };
+    tabKeyBtn.onClick = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        setActiveTab (1);
+    };
+    keyShiftPanel.onClickSound = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+    };
     urlInput.onReturn = [this]() { triggerDownload(); };
     fmtToggle.onChange = [this] (const juce::String& f)
     {
@@ -113,6 +134,15 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
         dir.revealToUser();
     };
 
+    feedbackBtn.onClick = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+        feedbackOverlay.show();
+    };
+    feedbackOverlay.onClickSound = [this]()
+    {
+        playSystemBlip (BlipKind::click, model.soundOn);
+    };
     donateBtn.onClick = [this]()
     {
         playSystemBlip (BlipKind::click, model.soundOn);
@@ -124,12 +154,15 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
         juce::URL (kInstagramUrl).launchInDefaultBrowser();
     };
 
+    addAndMakeVisible (tabMainBtn);
+    addAndMakeVisible (tabKeyBtn);
     addAndMakeVisible (urlInput);
     addAndMakeVisible (fmtToggle);
     addAndMakeVisible (downloadBtn);
     addChildComponent (updateBtn);
     addAndMakeVisible (sfxBtn);
     addAndMakeVisible (inventory);
+    addChildComponent (keyShiftPanel);
     addAndMakeVisible (pickBtn);
     addAndMakeVisible (scanBtn);
     addAndMakeVisible (halfBtn);
@@ -138,11 +171,13 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     addAndMakeVisible (hpBar);
     addAndMakeVisible (mascot);
     addAndMakeVisible (statusBox);
+    addAndMakeVisible (feedbackBtn);
     addAndMakeVisible (donateBtn);
     addAndMakeVisible (instaBtn);
 
     addChildComponent (confirmOverlay);
     addChildComponent (donateOverlay);
+    addChildComponent (feedbackOverlay);
 
     model.addListener (this);
     syncFromModel();
@@ -211,19 +246,9 @@ void IllukeyAudioProcessorEditor::paint (juce::Graphics& g)
     auto logoFont = px::fontLogo (16.0f);
     g.setFont (logoFont);
     g.setColour (px::kDarkYel);
-    g.drawText ("ILLUKEY", 26, 20, 220, 26, juce::Justification::centredLeft, false);
+    g.drawText ("ILLUKEY", 26, 20, 165, 26, juce::Justification::centredLeft, false);
     g.setColour (px::kYellow);
-    g.drawText ("ILLUKEY", 24, 18, 220, 26, juce::Justification::centredLeft, false);
-
-    // Chip nhỏ kế bên logo
-    auto badge = juce::Rectangle<int> (192, 23, 128, 18);
-    g.setColour (px::kBg);
-    g.fillRect (badge);
-    g.setColour (px::kDarkYel);
-    g.drawRect (badge, 1);
-    g.setFont (px::fontLogo (7.0f));
-    g.setColour (px::kLightYel);
-    g.drawText ("BPM & KEY", badge, juce::Justification::centred, false);
+    g.drawText ("ILLUKEY", 24, 18, 165, 26, juce::Justification::centredLeft, false);
 
     // Khung mascot ở dưới
     auto mascotBox = juce::Rectangle<int> (10, 378, 56, 56);
@@ -242,7 +267,7 @@ void IllukeyAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setFont (px::fontVi (15.0f));
     g.setColour (px::kDarkYel);
-    g.drawText ("v" ILLUKEY_VERSION_STRING "  |  ~/Music/YT2FL", 174, 446, 220, 24,
+    g.drawText ("v" ILLUKEY_VERSION_STRING, 174, 446, 120, 24,
                 juce::Justification::centredLeft, false);
 }
 
@@ -257,17 +282,22 @@ void IllukeyAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
 
 void IllukeyAudioProcessorEditor::resized()
 {
-    // Nút Cập nhật (chỉ hiện khi có bản mới) & nút SFX trên thanh tiêu đề
-    sfxBtn.setBounds (px::kWinW - 92, 18, 72, 28);
-    updateBtn.setBounds (px::kWinW - 232, 18, 132, 28);
+    // 2 Tab chuyển màn hình + nút Cập nhật + nút SFX trên thanh tiêu đề
+    tabMainBtn.setBounds (184, 18, 102, 28);
+    tabKeyBtn.setBounds  (292, 18, 110, 28);
+    sfxBtn.setBounds     (px::kWinW - 92, 18, 72, 28);
+    updateBtn.setBounds  (px::kWinW - 226, 18, 128, 28);
 
-    // Hàng nhập YouTube
+    // Hàng nhập YouTube (Tab 0)
     urlInput.setBounds    (10,  62, 434, 34);
     fmtToggle.setBounds   (452, 62,  92, 34);
     downloadBtn.setBounds (552, 62,  78, 34);
 
-    // Danh sách file (túi đồ)
+    // Danh sách file (Tab 0)
     inventory.setBounds   (10, 104, px::kWinW - 20, 198);
+
+    // Panel Chuyển Tông (Tab 1 — phủ trọn phần thân giữa)
+    keyShiftPanel.setBounds (10, 62, px::kWinW - 20, 280);
 
     // Thanh nút công cụ
     const int yTools = 310;
@@ -285,13 +315,15 @@ void IllukeyAudioProcessorEditor::resized()
     mascot.setBounds    (16, 384, 44, 44);
     statusBox.setBounds (74, 378, px::kWinW - 84, 56);
 
-    // Footer: Donate + Instagram
-    instaBtn.setBounds  (px::kWinW - 44, 445, 34, 28);
-    donateBtn.setBounds (px::kWinW - 154, 445, 102, 28);
+    // Footer: Góp ý + Donate + Instagram
+    instaBtn.setBounds    (px::kWinW - 44,  445,  34, 28);
+    donateBtn.setBounds   (px::kWinW - 154, 445, 102, 28);
+    feedbackBtn.setBounds (px::kWinW - 252, 445,  90, 28);
 
     // Overlay phủ toàn cửa sổ
-    confirmOverlay.setBounds (getLocalBounds());
-    donateOverlay.setBounds  (getLocalBounds());
+    confirmOverlay.setBounds  (getLocalBounds());
+    donateOverlay.setBounds   (getLocalBounds());
+    feedbackOverlay.setBounds (getLocalBounds());
 }
 
 bool IllukeyAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray&)
@@ -317,14 +349,49 @@ void IllukeyAudioProcessorEditor::filesDropped (const juce::StringArray& paths, 
     model.addDropped (audio);
 }
 
-void IllukeyAudioProcessorEditor::setPreviewState (MascotState ms, bool showDonate)
+void IllukeyAudioProcessorEditor::setActiveTab (int tabIndex)
+{
+    activeTab = (tabIndex == 1) ? 1 : 0;
+    const bool showMain = (activeTab == 0);
+
+    tabMainBtn.setPrimary (showMain);
+    tabKeyBtn.setPrimary (! showMain);
+
+    urlInput.setVisible (showMain);
+    fmtToggle.setVisible (showMain);
+    downloadBtn.setVisible (showMain);
+    inventory.setVisible (showMain);
+    pickBtn.setVisible (showMain);
+    scanBtn.setVisible (showMain);
+    halfBtn.setVisible (showMain);
+    doubleBtn.setVisible (showMain);
+    folderBtn.setVisible (showMain);
+
+    keyShiftPanel.setVisible (! showMain);
+
+    // Khi mở tab Chuyển Tông, tự lấy tông của bài đang chọn trong Túi Đồ điền sẵn vào Sample A
+    if (! showMain && model.current.existsAsFile())
+    {
+        if (auto tag = readTag (model.current))
+            keyShiftPanel.setSourceKey (tag->key);
+    }
+
+    repaint();
+}
+
+void IllukeyAudioProcessorEditor::setPreviewState (MascotState ms, bool showDonate, bool showKeyTab, bool showFeedback)
 {
     previewLock = true;
     mascot.setState (ms);
+    setActiveTab (showKeyTab ? 1 : 0);
     if (showDonate)
         donateOverlay.show();
     else
         donateOverlay.dismiss();
+    if (showFeedback)
+        feedbackOverlay.show();
+    else
+        feedbackOverlay.dismiss();
     repaint();
 }
 

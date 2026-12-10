@@ -6,6 +6,7 @@
 #include "ui/Mascot.h"
 #include "ui/Widgets.h"
 #include "ui/Inventory.h"
+#include "ui/KeyShiftPanel.h"
 #include "ui/StatusBox.h"
 #include "ui/Overlays.h"
 #include <vector>
@@ -31,7 +32,7 @@ public:
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
     /** Dùng cho devtool chụp UI ở các trạng thái khác nhau. */
-    void setPreviewState (illukey::MascotState ms, bool showDonate = false);
+    void setPreviewState (illukey::MascotState ms, bool showDonate = false, bool showKeyTab = false, bool showFeedback = false);
 
 private:
     void modelChanged() override;
@@ -40,6 +41,7 @@ private:
 
     void syncFromModel();
     void updateMascotState();
+    void setActiveTab (int tabIndex);
     void openFilePicker();
     void triggerDownload();
     void triggerScanSelected();
@@ -49,6 +51,8 @@ private:
     illukey::AppModel& model;
 
     // UI widgets
+    illukey::PixelButton       tabMainBtn;
+    illukey::PixelButton       tabKeyBtn;
     illukey::PixelUrlInput     urlInput;
     illukey::PixelFormatToggle fmtToggle;
     illukey::PixelButton       downloadBtn;
@@ -56,6 +60,7 @@ private:
     illukey::PixelButton       sfxBtn;
 
     illukey::InventoryList     inventory;
+    illukey::KeyShiftPanel     keyShiftPanel;
 
     illukey::PixelButton       pickBtn;
     illukey::PixelButton       scanBtn;
@@ -67,11 +72,13 @@ private:
     illukey::MascotView        mascot;
     illukey::StatusDialogueBox statusBox;
 
+    illukey::PixelButton       feedbackBtn;
     illukey::PixelButton       donateBtn;
     illukey::PixelButton       instaBtn;
 
     illukey::ConfirmOverlay    confirmOverlay;
     illukey::DonateOverlay     donateOverlay;
+    illukey::FeedbackOverlay   feedbackOverlay;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
 
@@ -97,6 +104,7 @@ private:
 
     int happyHoldTicks = 0;
     int errorHoldTicks = 0;
+    int activeTab = 0; // 0 = Dò BPM/Key, 1 = Chuyển tông
     bool previewLock = false;
     juce::String updateUrl;
 

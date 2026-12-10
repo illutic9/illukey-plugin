@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ILLUKEY VERSION 1.1.0 LANGUAGES C CXX)
+project(ILLUKEY VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,6 +73,7 @@ set(ILLUKEY_CORE_SOURCES
     source/ui/Mascot.cpp
     source/ui/Widgets.cpp
     source/ui/Inventory.cpp
+    source/ui/KeyShiftPanel.cpp
     source/ui/StatusBox.cpp
     source/ui/Overlays.cpp
     source/ui/SystemBlip.cpp

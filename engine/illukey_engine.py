@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # Giữ nguyên thư mục cũ của app desktop để không mất file đã tải
 OUT_DIR = Path.home() / "Music" / "YT2FL"
