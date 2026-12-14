@@ -44,6 +44,7 @@ private:
     void updateMascotState();
     void setActiveTab (int tabIndex);
     void openFilePicker();
+    void openOutputDirPicker();
     void triggerDownload();
     void triggerSelfUpdate();
     void triggerScanSelected();
@@ -68,6 +69,7 @@ private:
     illukey::PixelButton       scanBtn;
     illukey::PixelButton       halfBtn;
     illukey::PixelButton       doubleBtn;
+    illukey::PixelButton       outDirBtn;
     illukey::PixelButton       folderBtn;
 
     illukey::HpProgressBar     hpBar;

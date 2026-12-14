@@ -64,10 +64,12 @@ def _get_engine():
 
 
 def analyze(path, log=lambda msg: None):
-    """Trả về (bpm: int, key: str) chuẩn ILLUKEY (ví dụ: (140, 'F#m'))."""
+    """Trả về (bpm: float|int, key: str) chuẩn ILLUKEY (làm tròn bước 0.5 BPM, ví dụ 72.5 hoặc 140)."""
     eng = _get_engine()
     res = eng.analyze_file(path, mode="hybrid", bpm_range="auto")
-    return int(res.bpm_int), str(res.key)
+    bpm_half = round(float(res.bpm) * 2.0) / 2.0
+    bpm_val = int(bpm_half) if bpm_half.is_integer() else bpm_half
+    return bpm_val, str(res.key)
 
 
 if __name__ == "__main__":  # python analysis.py file1.mp3 file2.mp3 ...

@@ -1,6 +1,6 @@
 ; Gói cập nhật siêu nhẹ (~4 MB) chỉ chứa riêng ILLUKEY.vst3 (giữ nguyên toàn bộ Engine AI & file cũ)
 #define MyAppName      "ILLUKEY"
-#define MyAppVersion   "1.2.0"
+#define MyAppVersion   "1.3.0"
 #define MyAppPublisher "blf.illutic"
 #define MyAppURL       "https://www.instagram.com/blf.illutic/"
 

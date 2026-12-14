@@ -201,13 +201,13 @@ namespace illukey
                 auto rightArea = rowRect.reduced (4, 3);
                 auto keyRect = rightArea.removeFromRight (44);
                 rightArea.removeFromRight (4);
-                auto bpmRect = rightArea.removeFromRight (64);
+                auto bpmRect = rightArea.removeFromRight (70);
                 rightArea.removeFromRight (6);
 
                 auto tag = readTag (files[i]);
                 if (tag.has_value())
                 {
-                    drawBadge (g, bpmRect, juce::String (tag->bpm) + "BPM", true);
+                    drawBadge (g, bpmRect, formatBpm (tag->bpm) + "BPM", true);
                     drawBadge (g, keyRect, tag->key, true);
                 }
                 else
