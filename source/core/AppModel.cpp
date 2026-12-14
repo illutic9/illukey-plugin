@@ -206,7 +206,7 @@ namespace illukey
 
                     if (ok)
                     {
-                        double bpm = (double) ev.getProperty ("bpm", 0.0);
+                        int bpm = (int) ev.getProperty ("bpm", 0);
                         auto key = ev.getProperty ("key", "").toString();
                         juce::File renamed;
                         auto r = tagFile (oldFile, bpm, key, renamed);
@@ -312,7 +312,7 @@ namespace illukey
                     juce::File oldFile (ev.getProperty ("file", "").toString());
                     if (ok)
                     {
-                        double bpm = (double) ev.getProperty ("bpm", 0.0);
+                        int bpm = (int) ev.getProperty ("bpm", 0);
                         auto key = ev.getProperty ("key", "").toString();
                         juce::File renamed;
                         if (tagFile (oldFile, bpm, key, renamed).wasOk())
@@ -576,7 +576,7 @@ namespace illukey
         auto tag = readTag (current);
         if (! tag.has_value())
             return;
-        double newBpm = std::max (1.0, std::round (tag->bpm * factor * 2.0) / 2.0);
+        int newBpm = juce::jmax (1, (int) std::llround (double (tag->bpm) * factor));
         juce::File oldFile = current;
         juce::File renamed;
         auto r = tagFile (oldFile, newBpm, tag->key, renamed);

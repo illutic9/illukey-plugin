@@ -2,7 +2,7 @@
 ; Build: iscc installer\windows\ILLUKEY.iss
 
 #define MyAppName      "ILLUKEY"
-#define MyAppVersion   "1.3.0"
+#define MyAppVersion   "1.2.0"
 #define MyAppPublisher "blf.illutic"
 #define MyAppURL       "https://www.instagram.com/blf.illutic/"
 

@@ -11,14 +11,8 @@ namespace illukey
     inline constexpr const char* kAppName      = "ILLUKEY by blf.illutic";
     inline constexpr const char* kInstagramUrl = "https://www.instagram.com/blf.illutic/";
 
-    /** ~/Music/YT2FL — thư mục mặc định ban đầu. */
-    juce::File defaultOutputDir();
-
-    /** Thư mục lưu nhạc hiện tại (đọc từ <dataDir>/output_dir.txt, mặc định ~/Music/YT2FL). */
+    /** ~/Music/YT2FL — giữ nguyên thư mục của app desktop cũ (Path.home()/"Music"/"YT2FL"). */
     juce::File outputDir();
-
-    /** Lưu thư mục xuất tùy chọn của người dùng vào <dataDir>/output_dir.txt. */
-    bool setCustomOutputDir (const juce::File& dir);
 
     /** %APPDATA%/ILLUKEY (Windows) hoặc ~/Library/Application Support/ILLUKEY (macOS). */
     juce::File dataDir();
@@ -31,24 +25,21 @@ namespace illukey
 
     struct Tag
     {
-        double bpm = 0.0;
+        int bpm = 0;
         juce::String key;
     };
 
-    /** Định dạng BPM làm tròn bước 0.5: "145" khi nguyên, "72.5" khi lẻ. */
-    juce::String formatBpm (double bpm);
-
-    /** Đọc "..._140bpm_F#m" hoặc "..._72.5bpm_F#m" ở cuối tên file. */
+    /** Đọc "..._140bpm_F#m" ở cuối tên file (regex _(\d+)bpm_([A-G]#?m?)$). */
     std::optional<Tag> readTag (const juce::File& f);
 
     /** Tên mới theo tag_file(): bỏ tag cũ, thêm _{bpm}bpm_{key}. */
-    juce::File taggedFile (const juce::File& f, double bpm, const juce::String& key);
+    juce::File taggedFile (const juce::File& f, int bpm, const juce::String& key);
 
     /** Đổi tên (ghi đè nếu trùng như Path.replace). Trả về file mới hoặc lỗi. */
-    juce::Result tagFile (const juce::File& f, double bpm, const juce::String& key, juce::File& renamed);
+    juce::Result tagFile (const juce::File& f, int bpm, const juce::String& key, juce::File& renamed);
 
-    /** "140 BPM · F# minor" hoặc "72.5 BPM · F# minor" */
-    juce::String describe (double bpm, const juce::String& key);
+    /** "140 BPM · F# minor" */
+    juce::String describe (int bpm, const juce::String& key);
 
     bool isYouTubeUrl (const juce::String& url);
 

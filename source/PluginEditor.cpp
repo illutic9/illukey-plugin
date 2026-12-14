@@ -12,12 +12,11 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
       downloadBtn (U8 ("TẢI"), true),
       updateBtn   (U8 ("Cập nhật"), true),
       sfxBtn      ("SFX", false),
-      pickBtn     (U8 ("CHỌN FILE"), false),
+      pickBtn     (U8 ("CHỌN FILE..."), false),
       scanBtn     (U8 ("DÒ BPM/KEY"), false),
       halfBtn     (U8 ("BPM ÷2"), false),
       doubleBtn   ("BPM x2", false),
-      outDirBtn   (U8 ("NƠI LƯU"), false),
-      folderBtn   (U8 ("MỞ"), false),
+      folderBtn   (U8 ("THƯ MỤC"), false),
       feedbackBtn (U8 ("GÓP Ý"), false),
       donateBtn   ("DONATE", false),
       instaBtn    ("", false)
@@ -51,15 +50,12 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     sfxBtn.setFontSize (7.0f);
     sfxBtn.setIcon (&px::iconSpeaker (model.soundOn), 1);
 
-    pickBtn.setFontSize (16.0f);
-    scanBtn.setFontSize (16.0f);
-    halfBtn.setFontSize (16.0f);
-    doubleBtn.setFontSize (16.0f);
-    outDirBtn.setFontSize (16.0f);
-    outDirBtn.setTooltip (U8 ("Đổi thư mục lưu nhạc (hiện tại: ") + outputDir().getFullPathName() + ")");
-    folderBtn.setFontSize (16.0f);
+    pickBtn.setFontSize (17.0f);
+    scanBtn.setFontSize (17.0f);
+    halfBtn.setFontSize (17.0f);
+    doubleBtn.setFontSize (17.0f);
+    folderBtn.setFontSize (17.0f);
     folderBtn.setIcon (&px::iconFolder(), 1);
-    folderBtn.setTooltip (U8 ("Mở thư mục: ") + outputDir().getFullPathName());
 
     feedbackBtn.setFontSize (16.0f);
 
@@ -125,11 +121,6 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     scanBtn.onClick   = [this]() { triggerScanSelected(); };
     halfBtn.onClick   = [this]() { triggerScaleBpm (0.5); };
     doubleBtn.onClick = [this]() { triggerScaleBpm (2.0); };
-    outDirBtn.onClick = [this]()
-    {
-        playSystemBlip (BlipKind::click, model.soundOn);
-        openOutputDirPicker();
-    };
     folderBtn.onClick = [this]()
     {
         playSystemBlip (BlipKind::click, model.soundOn);
@@ -171,7 +162,6 @@ IllukeyAudioProcessorEditor::IllukeyAudioProcessorEditor (IllukeyAudioProcessor&
     addAndMakeVisible (scanBtn);
     addAndMakeVisible (halfBtn);
     addAndMakeVisible (doubleBtn);
-    addAndMakeVisible (outDirBtn);
     addAndMakeVisible (folderBtn);
     addAndMakeVisible (hpBar);
     addAndMakeVisible (mascot);
@@ -306,15 +296,14 @@ void IllukeyAudioProcessorEditor::resized()
     // Panel Chuyển Tông (Tab 1 — phủ trọn phần thân giữa)
     keyShiftPanel.setBounds (10, 62, px::kWinW - 20, 280);
 
-    // Thanh nút công cụ (6 nút căn khít 620px: 108+6+108+6+84+6+84+6+102+6+104 = 620)
+    // Thanh nút công cụ
     const int yTools = 310;
     const int hTools = 32;
-    pickBtn.setBounds   (10,  yTools, 108, hTools);
-    scanBtn.setBounds   (124, yTools, 108, hTools);
-    halfBtn.setBounds   (238, yTools,  84, hTools);
-    doubleBtn.setBounds (328, yTools,  84, hTools);
-    outDirBtn.setBounds (418, yTools, 102, hTools);
-    folderBtn.setBounds (526, yTools, 104, hTools);
+    pickBtn.setBounds   (10,  yTools, 134, hTools);
+    scanBtn.setBounds   (152, yTools, 128, hTools);
+    halfBtn.setBounds   (288, yTools, 102, hTools);
+    doubleBtn.setBounds (398, yTools, 102, hTools);
+    folderBtn.setBounds (508, yTools, 122, hTools);
 
     // Thanh tiến trình kiểu HP bar
     hpBar.setBounds (10, 350, px::kWinW - 20, 20);
@@ -373,7 +362,6 @@ void IllukeyAudioProcessorEditor::setActiveTab (int tabIndex)
     scanBtn.setVisible (showMain);
     halfBtn.setVisible (showMain);
     doubleBtn.setVisible (showMain);
-    outDirBtn.setVisible (showMain);
     folderBtn.setVisible (showMain);
 
     keyShiftPanel.setVisible (! showMain);
@@ -551,37 +539,6 @@ void IllukeyAudioProcessorEditor::openFilePicker()
                 if (isAudioFile (f))
                     audio.add (f);
             model.addDropped (audio);
-        }
-        fileChooser.reset();
-    });
-}
-
-void IllukeyAudioProcessorEditor::openOutputDirPicker()
-{
-    auto startDir = outputDir();
-    startDir.createDirectory();
-    fileChooser = std::make_unique<juce::FileChooser> (
-        U8 ("Chọn thư mục lưu file nhạc"), startDir);
-
-    auto flags = juce::FileBrowserComponent::openMode
-               | juce::FileBrowserComponent::canSelectDirectories;
-
-    fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc)
-    {
-        auto chosen = fc.getResult();
-        if (chosen != juce::File())
-        {
-            if (setCustomOutputDir (chosen))
-            {
-                outDirBtn.setTooltip (U8 ("Đổi thư mục lưu nhạc (hiện tại: ") + chosen.getFullPathName() + ")");
-                folderBtn.setTooltip (U8 ("Mở thư mục: ") + chosen.getFullPathName());
-                model.refreshFromDisk();
-                model.setStatus (U8 ("Đã đổi nơi lưu: ") + chosen.getFullPathName(), StatusKind::success);
-            }
-            else
-            {
-                model.setStatus (U8 ("Không thể lưu vào thư mục này (thiếu quyền ghi)."), StatusKind::error);
-            }
         }
         fileChooser.reset();
     });

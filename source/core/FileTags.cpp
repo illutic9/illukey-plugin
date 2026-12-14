@@ -1,42 +1,14 @@
 #include "FileTags.h"
-#include <cmath>
 #include <regex>
 
 namespace illukey
 {
     static const char* const kAudioExt[] = { ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".aif", ".aiff" };
 
-    juce::File defaultOutputDir()
+    juce::File outputDir()
     {
         return juce::File::getSpecialLocation (juce::File::userHomeDirectory)
                    .getChildFile ("Music").getChildFile ("YT2FL");
-    }
-
-    juce::File outputDir()
-    {
-        auto cfg = dataDir().getChildFile ("output_dir.txt");
-        if (cfg.existsAsFile())
-        {
-            auto raw = cfg.loadFileAsString().trim();
-            if (raw.isNotEmpty())
-            {
-                juce::File custom (raw);
-                if (custom.isDirectory() || custom.getParentDirectory().exists())
-                    return custom;
-            }
-        }
-        return defaultOutputDir();
-    }
-
-    bool setCustomOutputDir (const juce::File& dir)
-    {
-        if (dir == juce::File())
-            return false;
-        if (! dir.isDirectory() && dir.createDirectory().failed())
-            return false;
-        auto dd = dataDir();
-        dd.createDirectory();
-        return dd.getChildFile ("output_dir.txt").replaceWithText (dir.getFullPathName());
     }
 
     juce::File dataDir()
@@ -94,17 +66,9 @@ namespace illukey
         return out;
     }
 
-    juce::String formatBpm (double bpm)
-    {
-        const double snapped = std::max (1.0, std::round (bpm * 2.0) / 2.0);
-        if (std::abs (snapped - std::round (snapped)) < 0.05)
-            return juce::String ((int) std::llround (snapped));
-        return juce::String (snapped, 1);
-    }
-
     static const std::regex& tagRegex()
     {
-        static const std::regex r ("_([0-9]+(?:\\.[0-9]+)?)bpm_([A-G]#?m?)$");
+        static const std::regex r ("_([0-9]+)bpm_([A-G]#?m?)$");
         return r;
     }
 
@@ -115,21 +79,21 @@ namespace illukey
         if (std::regex_search (stem, m, tagRegex()))
         {
             Tag t;
-            t.bpm = juce::String (m[1].str()).getDoubleValue();
+            t.bpm = juce::String (m[1].str()).getIntValue();
             t.key = juce::String (m[2].str());
             return t;
         }
         return std::nullopt;
     }
 
-    juce::File taggedFile (const juce::File& f, double bpm, const juce::String& key)
+    juce::File taggedFile (const juce::File& f, int bpm, const juce::String& key)
     {
         const std::string stem = f.getFileNameWithoutExtension().toStdString();
         const auto base = juce::String::fromUTF8 (std::regex_replace (stem, tagRegex(), "").c_str());
-        return f.getSiblingFile (base + "_" + formatBpm (bpm) + "bpm_" + key + f.getFileExtension());
+        return f.getSiblingFile (base + "_" + juce::String (bpm) + "bpm_" + key + f.getFileExtension());
     }
 
-    juce::Result tagFile (const juce::File& f, double bpm, const juce::String& key, juce::File& renamed)
+    juce::Result tagFile (const juce::File& f, int bpm, const juce::String& key, juce::File& renamed)
     {
         auto target = taggedFile (f, bpm, key);
         if (target == f)
@@ -146,10 +110,10 @@ namespace illukey
         return juce::Result::ok();
     }
 
-    juce::String describe (double bpm, const juce::String& key)
+    juce::String describe (int bpm, const juce::String& key)
     {
         auto name = key.endsWith ("m") ? key.dropLastCharacters (1) + " minor" : key + " major";
-        return formatBpm (bpm) + " BPM " + U8 ("·") + " " + name;
+        return juce::String (bpm) + " BPM " + U8 ("·") + " " + name;
     }
 
     bool isYouTubeUrl (const juce::String& urlIn)

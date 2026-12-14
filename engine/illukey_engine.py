@@ -29,12 +29,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+from urllib.parse import urlparse
 
-VERSION = "1.3.0"
+VERSION = "1.2.0"
 
-# Mặc định giữ nguyên thư mục cũ của app desktop để không mất file đã tải
-DEFAULT_OUT_DIR = Path.home() / "Music" / "YT2FL"
+# Giữ nguyên thư mục cũ của app desktop để không mất file đã tải
+OUT_DIR = Path.home() / "Music" / "YT2FL"
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com",
          "music.youtube.com", "youtu.be"}
 
@@ -47,19 +47,6 @@ def data_dir():
     else:
         base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
     return base / "ILLUKEY"
-
-
-def get_out_dir():
-    """Đọc thư mục lưu tùy chỉnh từ <dataDir>/output_dir.txt; mặc định ~/Music/YT2FL."""
-    try:
-        cfg = data_dir() / "output_dir.txt"
-        if cfg.is_file():
-            raw = cfg.read_text(encoding="utf-8").strip()
-            if raw:
-                return Path(raw)
-    except OSError:
-        pass
-    return DEFAULT_OUT_DIR
 
 
 def engine_dir():
@@ -93,19 +80,6 @@ def setup_env():
 def is_youtube(url):
     p = urlparse(url)
     return p.scheme in ("http", "https") and p.hostname in HOSTS
-
-
-def clean_youtube_url(url):
-    """Chuẩn hoá link YouTube: chặn link trang tìm kiếm và bỏ &list=RD... (YouTube Mix/Radio)."""
-    p = urlparse(url.strip())
-    if p.path.rstrip("/") == "/results":
-        raise ValueError("Đây là link trang tìm kiếm YouTube. Hãy mở 1 video cụ thể rồi copy link!")
-    qs = parse_qs(p.query)
-    if "v" in qs and qs["v"]:
-        # Chỉ giữ lại tham số v=<id> để tránh lỗi YouTube Mix/Radio (list=RD...)
-        clean_q = urlencode({"v": qs["v"][0]})
-        return urlunparse((p.scheme, p.netloc, p.path, "", clean_q, ""))
-    return url.strip()
 
 
 class Channel:
@@ -172,9 +146,7 @@ def analyze_one(ch, path):
     except Exception as e:  # noqa: BLE001 — báo về plugin, không crash
         ch.emit(event="result", ok=False, file=str(path), error=error_text(e))
         return False
-    bpm_num = round(float(bpm) * 2.0) / 2.0
-    bpm_out = int(bpm_num) if bpm_num.is_integer() else bpm_num
-    ch.emit(event="result", ok=True, file=str(path), bpm=bpm_out, key=str(key),
+    ch.emit(event="result", ok=True, file=str(path), bpm=int(bpm), key=str(key),
             bpm_method="keybpm_v2",
             note=notes[0] if notes else "")
     return True
@@ -195,14 +167,7 @@ def cmd_download(ch, url, fmt):
     if not is_youtube(url):
         ch.emit(event="error", error="Link không phải YouTube")
         return False
-    try:
-        url = clean_youtube_url(url)
-    except ValueError as e:
-        ch.emit(event="error", error=str(e))
-        return False
     import yt_dlp
-
-    out_dir = get_out_dir()
 
     last = [0.0]
 
@@ -227,7 +192,7 @@ def cmd_download(ch, url, fmt):
     opts = {
         "format": "bestaudio/best",
         "noplaylist": True,
-        "outtmpl": str(out_dir / "%(title).150B [%(id)s].%(ext)s"),
+        "outtmpl": str(OUT_DIR / "%(title).150B [%(id)s].%(ext)s"),
         "windowsfilenames": True,
         "postprocessors": [pp],
         "progress_hooks": [progress],
@@ -236,7 +201,7 @@ def cmd_download(ch, url, fmt):
         "color": "never",
     }
     try:
-        out_dir.mkdir(parents=True, exist_ok=True)
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
         ch.emit(event="status", stage="download", text="Đang lấy thông tin...")
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -273,7 +238,7 @@ def cmd_version(ch):
             frozen=bool(getattr(sys, "frozen", False)), engine_dir=str(d),
             keybpm_v2=kb, checkpoint=ckpt.exists(), yt_dlp=ytv,
             ffmpeg=shutil.which("ffmpeg"), ffprobe=shutil.which("ffprobe"),
-            deno=shutil.which("deno"), out_dir=str(get_out_dir()))
+            deno=shutil.which("deno"), out_dir=str(OUT_DIR))
     return True
 
 
